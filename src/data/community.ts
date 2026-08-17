@@ -187,6 +187,31 @@ export function clanHighlights(
 }
 
 /**
+ * MVPs — the top three contributors in a clan, this month.
+ *
+ * ── WHY THREE, AND WHY EVERY CLAN ─────────────────────────────────────────
+ * The same three places every other board uses, awarded inside EVERY clan
+ * rather than city-wide. That is the point of it: there is exactly one #1 in
+ * Bengaluru, but there are three MVPs in each of the twelve clans, so the
+ * badge is reachable for someone who will never appear on a zone board. It is
+ * the same reasoning that put a 50-member cap on clans in the first place —
+ * more groups means more top spots means more people with a real shot.
+ *
+ * ── AND WHY IT PAYS NOTHING ───────────────────────────────────────────────
+ * MVP is recognition, not currency. It grants no Health Points, no tier
+ * progress and no prize eligibility, because a within-clan award that paid out
+ * would give small clans a cheaper route to the same reward and turn roster
+ * size into a strategy. Money never buys rank here; neither should arithmetic.
+ *
+ * It resets with the month, like the standings it is drawn from.
+ */
+export const MVP_PLACES = 3;
+
+export function isMvp(rank: number): boolean {
+  return rank >= 1 && rank <= MVP_PLACES;
+}
+
+/**
  * Members ranked by contribution to Clan Points, with each one's share.
  *
  * Deliberately shows share-of-total rather than only raw HP: on a cumulative

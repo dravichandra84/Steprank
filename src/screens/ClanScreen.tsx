@@ -6,6 +6,7 @@ import { Collapsible } from '../components/Collapsible';
 import { EventCard } from '../components/EventCard';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { ReactionRow } from '../components/ReactionRow';
+import { Podium } from '../components/Podium';
 import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
@@ -26,6 +27,9 @@ import {
   canRemoveMember,
   clanHighlights,
   communityScore,
+  isMvp,
+  MVP_PLACES,
+  rankedMembers,
   joinWebLinkFor,
 } from '../data/community';
 
@@ -73,6 +77,8 @@ export default function ClanScreen({ navigation }: Props) {
   /** Biggest contributor, so member bars are a share of the top rather than of
    *  an arbitrary ceiling. */
   const topHp = Math.max(...MY_CLAN_MEMBERS.map((m) => m.monthHp), 1);
+  const ranked = rankedMembers(MY_CLAN_MEMBERS);
+  const mvpIds = new Set(ranked.filter((m) => isMvp(m.rank)).map((m) => m.id));
   const linkedFriends = FRIEND_LINKS.filter((l) => l.state === 'linked').length;
 
   const me = MY_CLAN_MEMBERS.find((m) => m.id === 'self')!;
@@ -212,6 +218,34 @@ export default function ClanScreen({ navigation }: Props) {
         </>
       )}
 
+      {/* ── MVPs ─────────────────────────────────────────────────────────
+          A podium inside your own clan.
+
+          Every clan has three, which is the whole reason it exists: there is
+          one #1 in the city, but there are three MVPs in each clan, so this is
+          a top-three finish that is actually reachable for someone who will
+          never appear on a zone board.
+
+          It pays nothing — see MVP_PLACES in community.ts. Recognition, not
+          currency. */}
+      <SectionTitle>{`${CLAN_WORD} MVPs`}</SectionTitle>
+      <Podium
+        accent={c.gold}
+        entries={ranked.slice(0, MVP_PLACES).map((m) => ({
+          id: m.id,
+          emoji: m.avatar,
+          name: m.id === 'self' ? 'You' : m.name,
+          value: `${m.monthHp.toLocaleString()} HP`,
+          suffix: `${m.sharePct}% of us`,
+          isSelf: m.id === 'self',
+        }))}
+      />
+      <Text style={styles.capNote}>
+        Top three contributors this month, in this {CLAN_WORD.toLowerCase()}. Every{' '}
+        {CLAN_WORD.toLowerCase()} has three, and they reset with the month. The badge is
+        recognition — it earns no Health Points and no prize eligibility.
+      </Text>
+
       {/* Friends & family moved here from Profile.
 
           Two different groups, deliberately kept apart on one screen: the clan
@@ -260,6 +294,13 @@ export default function ClanScreen({ navigation }: Props) {
                         {m.name}
                         {ROLE_META[m.role].icon ? ` ${ROLE_META[m.role].icon}` : ''}
                       </Text>
+                      {mvpIds.has(m.id) && (
+                        <View style={[styles.kinTag, { borderColor: c.gold + '88' }]}>
+                          <Text style={[styles.kinTagText, styles.mvpTagText, { color: c.gold }]}>
+                            MVP
+                          </Text>
+                        </View>
+                      )}
                       {kin[m.id] && (
                         <View style={[styles.kinTag, { borderColor: c.accent + '77' }]}>
                           <Text style={[styles.kinTagText, { color: c.accent }]}>
@@ -533,6 +574,8 @@ const makeStyles = (colors: Palette) =>
     borderWidth: 1,
   },
   kinTagText: { ...typography.tiny, textTransform: 'capitalize' },
+  // MVP is an initialism — `capitalize` on the kinship tag turns it into "Mvp".
+  mvpTagText: { textTransform: 'none' },
   memberMain: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   memberBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
   memberReactions: { paddingHorizontal: spacing.md, paddingBottom: spacing.md },

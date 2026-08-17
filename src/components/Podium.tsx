@@ -1,0 +1,146 @@
+import { useMemo } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import { radii, spacing, typography } from '../theme/theme';
+import { Palette } from '../theme/palettes';
+import { useTheme } from '../theme/ThemeContext';
+
+/**
+ * A three-step podium, shared by every board that has a top three.
+ *
+ * ── WHY IT IS SHARED ──────────────────────────────────────────────────────
+ * Four surfaces now show one: your area, All Stars, the clan board, and the
+ * MVPs inside your own clan. They were going to be four copies of the same
+ * spring timing and the same silver-left / gold-centre / bronze-right
+ * ordering, which is exactly how two of them end up subtly different after a
+ * few edits.
+ *
+ * ── WHAT THE ACCENT MAY AND MAY NOT TOUCH ─────────────────────────────────
+ * The accent tints the step block and the value, so each board is
+ * distinguishable while scrolling — they are structurally identical (three
+ * faces, three numbers) and without it they read as one long list.
+ *
+ * It never touches the medal ring. 1st is gold, 2nd silver, 3rd bronze on
+ * every board, because that is the part a reader decodes without a legend.
+ * Recolouring rank itself would make each board legible only on its own terms.
+ */
+
+export const MEDALS = ['🥇', '🥈', '🥉'];
+
+/** Places that count as a podium finish. Used for the clan MVP rule too. */
+export const PODIUM_PLACES = 3;
+
+export interface PodiumEntry {
+  id: string;
+  emoji: string;
+  name: string;
+  /** The headline figure — points, HP, whatever the board ranks on. */
+  value: string;
+  /** Small line under the value: a tier icon, a member count, a label. */
+  suffix?: string;
+  isSelf?: boolean;
+}
+
+function useStyles() {
+  const c = useTheme();
+  return useMemo(() => makeStyles(c), [c]);
+}
+
+export function PodiumSpot({
+  entry,
+  place,
+  accent,
+}: {
+  entry: PodiumEntry;
+  place: number;
+  accent?: string;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+  const isFirst = place === 1;
+  const medal = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
+  const tint = accent ?? medal;
+
+  return (
+    <Animated.View
+      // Springs in, and 1st arrives last so the eye lands on the winner.
+      // damping 9 is a visible bounce without the overshoot reading as a
+      // glitch. `.springify()` is unsupported on web — see Collapsible.tsx —
+      // and these boards are native surfaces in practice.
+      entering={FadeInDown.delay(place === 1 ? 220 : place === 2 ? 60 : 140)
+        .springify()
+        .damping(9)
+        .stiffness(140)}
+      style={[styles.spot, isFirst && styles.first]}
+    >
+      <Text style={styles.medal}>{MEDALS[place - 1]}</Text>
+      <View style={[styles.avatar, { borderColor: medal }, isFirst && styles.avatarFirst]}>
+        <Text style={isFirst ? styles.emojiFirst : styles.emoji}>{entry.emoji}</Text>
+      </View>
+      <Text style={[styles.name, entry.isSelf && { color: c.primary }]} numberOfLines={1}>
+        {entry.name}
+      </Text>
+      <Text style={[styles.value, { color: tint }]}>{entry.value}</Text>
+      {entry.suffix ? (
+        <Text style={styles.suffix} numberOfLines={1}>
+          {entry.suffix}
+        </Text>
+      ) : null}
+      <View
+        style={[
+          styles.block,
+          {
+            height: isFirst ? 34 : place === 2 ? 24 : 16,
+            backgroundColor: tint + '33',
+            borderColor: tint + '66',
+          },
+        ]}
+      />
+    </Animated.View>
+  );
+}
+
+/** Silver-left, gold-centre, bronze-right — the shape people read without a legend. */
+export function Podium({ entries, accent }: { entries: PodiumEntry[]; accent?: string }) {
+  const styles = useStyles();
+  const top = [entries[1], entries[0], entries[2]].filter(Boolean);
+  if (top.length === 0) return null;
+  return (
+    <View style={styles.podium}>
+      {top.map((e) => (
+        <PodiumSpot key={e.id} entry={e} place={entries.indexOf(e) + 1} accent={accent} />
+      ))}
+    </View>
+  );
+}
+
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+    podium: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, marginTop: spacing.md },
+    spot: { flex: 1, alignItems: 'center' },
+    first: { marginBottom: 0 },
+    medal: { fontSize: 18 },
+    avatar: {
+      width: 46,
+      height: 46,
+      borderRadius: 23,
+      borderWidth: 2,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surfaceRaised,
+      marginTop: 2,
+    },
+    avatarFirst: { width: 60, height: 60, borderRadius: 30, borderWidth: 3 },
+    emoji: { fontSize: 22 },
+    emojiFirst: { fontSize: 28 },
+    name: { ...typography.tiny, color: colors.text, marginTop: spacing.sm, textAlign: 'center' },
+    value: { ...typography.captionBold, marginTop: 2 },
+    suffix: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
+    block: {
+      width: '86%',
+      borderTopLeftRadius: radii.sm,
+      borderTopRightRadius: radii.sm,
+      borderWidth: 1,
+      marginTop: spacing.sm,
+    },
+  });

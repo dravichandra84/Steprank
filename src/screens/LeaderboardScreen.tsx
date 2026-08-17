@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
+import { MEDALS, Podium } from '../components/Podium';
 import { Collapsible } from '../components/Collapsible';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { radii, spacing, typography } from '../theme/theme';
@@ -32,7 +33,6 @@ import { displayName } from '../data/identity';
 import { AgeBand, Zone, ZONE_LABELS } from '../types';
 
 const ZONES: Zone[] = ['north', 'east', 'south', 'west'];
-const MEDALS = ['🥇', '🥈', '🥉'];
 const TIER_BY_KEY = Object.fromEntries(TIERS.map((t) => [t.key, t]));
 
 /** Signup is 18+, so the youth band never appears as a filter. */
@@ -254,10 +254,11 @@ export default function LeaderboardScreen() {
         <Text style={styles.sectionHint}>
           The best across every area and every age group. No filters — this is the whole city.
         </Text>
-        {/* All Stars gets its own podium and its own accent. It is the same
-            shape as the board above it, so without a colour of its own the two
-            read as one long list. */}
-        <PersonPodium people={ALL_STARS} accent={c.hype} />
+        {/* All Stars is the city-wide board, so it wears gold throughout —
+            step blocks, values and the section's Collapsible. It is the same
+            shape as the board above it, and without a colour of its own the
+            two read as one long list. */}
+        <PersonPodium people={ALL_STARS} accent={c.gold} />
         <View style={styles.listCard}>
           {ALL_STARS.slice(3, 8).map((p, i) => (
             <PersonRow key={p.id} person={p} rank={i + 4} showZone showBand />
@@ -279,20 +280,17 @@ export default function LeaderboardScreen() {
           {CLAN_WORD} Points are every member's Health Points added together. One board for all
           areas and all ages — clans aren't split by either.
         </Text>
-        <View style={styles.podium}>
-          {[ALL_CLANS[1], ALL_CLANS[0], ALL_CLANS[2]].filter(Boolean).map((clan) => (
-            <PodiumSpot
-              key={clan.id}
-              emoji={clan.emoji}
-              name={clan.name}
-              value={clan.clanPoints.toLocaleString()}
-              suffix={`${clan.memberCount} members`}
-              place={ALL_CLANS.indexOf(clan) + 1}
-              accent={c.electric}
-              isSelf={clan.isMine}
-            />
-          ))}
-        </View>
+        <Podium
+          accent={c.electric}
+          entries={ALL_CLANS.slice(0, 3).map((clan) => ({
+            id: clan.id,
+            emoji: clan.emoji,
+            name: clan.name,
+            value: clan.clanPoints.toLocaleString(),
+            suffix: `${clan.memberCount} members`,
+            isSelf: clan.isMine,
+          }))}
+        />
         <View style={styles.listCard}>
           {ALL_CLANS.slice(3, 8).map((clan, i) => (
             <ClanRow
@@ -347,88 +345,20 @@ function Chip({
  * One podium place. Sized by rank so first place is unmistakably first — the
  * hierarchy is carried by the layout, not by a number the eye has to read.
  */
-/**
- * One podium step, for any board.
- *
- * ── WHY IT TAKES AN ACCENT ────────────────────────────────────────────────
- * Three boards now have a podium — your area, All Stars, and the clans — and
- * they need to be distinguishable at a glance while scrolling, because they
- * are structurally identical: three faces, three numbers. The accent tints the
- * step block and the value, so each board has its own identity.
- *
- * What the accent deliberately does NOT touch is the medal ring: 1st stays
- * gold, 2nd silver, 3rd bronze on every board, because that is the part the
- * reader decodes without a legend. Recolouring rank itself would make each
- * board readable only on its own terms.
- */
-function PodiumSpot({
-  emoji,
-  name,
-  value,
-  suffix,
-  place,
-  accent,
-  isSelf,
-}: {
-  emoji: string;
-  name: string;
-  value: string;
-  suffix?: string;
-  place: number;
-  accent?: string;
-  isSelf?: boolean;
-}) {
-  const c = useTheme();
-  const styles = useStyles();
-  const isFirst = place === 1;
-  const medal = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
-  const tint = accent ?? medal;
-
-  return (
-    <View style={[styles.podiumSpot, isFirst && styles.podiumFirst]}>
-      <Text style={styles.podiumMedal}>{MEDALS[place - 1]}</Text>
-      <View style={[styles.podiumAvatar, { borderColor: medal }, isFirst && styles.podiumAvatarFirst]}>
-        <Text style={isFirst ? styles.podiumEmojiFirst : styles.podiumEmoji}>{emoji}</Text>
-      </View>
-      <Text style={[styles.podiumName, isSelf && { color: c.primary }]} numberOfLines={1}>
-        {name}
-      </Text>
-      <Text style={[styles.podiumHp, { color: tint }]}>{value}</Text>
-      <Text style={styles.podiumTier}>{suffix}</Text>
-      <View
-        style={[
-          styles.podiumBlock,
-          {
-            height: isFirst ? 34 : place === 2 ? 24 : 16,
-            backgroundColor: tint + '33',
-            borderColor: tint + '66',
-          },
-        ]}
-      />
-    </View>
-  );
-}
-
-/** A podium of three people, ordered silver-left / gold-centre / bronze-right. */
+/** Adapts ranked people onto the shared Podium. */
 function PersonPodium({ people, accent }: { people: RankedPerson[]; accent?: string }) {
-  const styles = useStyles();
-  const top = [people[1], people[0], people[2]].filter(Boolean);
-  if (top.length === 0) return null;
   return (
-    <View style={styles.podium}>
-      {top.map((p) => (
-        <PodiumSpot
-          key={p.id}
-          emoji={p.avatar}
-          name={p.name}
-          value={p.hp.total.toLocaleString()}
-          suffix={TIER_BY_KEY[p.tier].icon}
-          place={people.indexOf(p) + 1}
-          accent={accent}
-          isSelf={p.isSelf}
-        />
-      ))}
-    </View>
+    <Podium
+      accent={accent}
+      entries={people.slice(0, 3).map((p) => ({
+        id: p.id,
+        emoji: p.avatar,
+        name: p.name,
+        value: p.hp.total.toLocaleString(),
+        suffix: TIER_BY_KEY[p.tier].icon,
+        isSelf: p.isSelf,
+      }))}
+    />
   );
 }
 

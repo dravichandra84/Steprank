@@ -110,6 +110,11 @@ export default function TodayScreen() {
   });
   const [dismissed, setDismissed] = useState<string | null>(null);
 
+  // Heart, Mind, Soul — the order the points are named in, everywhere.
+  // The rings used to run Heart / Soul / Mind while the hero label, the
+  // leaderboard breakdown and POINT_ORDER all said Heart / Mind / Soul, so the
+  // three rings and the bar directly above them disagreed about their own
+  // sequence. One order, and it is this one.
   const pillars = [
     {
       key: 'heart',
@@ -121,15 +126,6 @@ export default function TodayScreen() {
       detail: (TODAY_STEPS / 1000).toFixed(1) + 'k steps',
     },
     {
-      key: 'soul',
-      word: POINTS.soul.short,
-      icon: POINTS.soul.icon,
-      color: POINTS.soul.color,
-      progress: MEAL_TOTALS.todayCount / MEAL_DAILY_CAP,
-      points: pts.soul,
-      detail: `${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP} meals`,
-    },
-    {
       key: 'mind',
       word: POINTS.mind.short,
       icon: POINTS.mind.icon,
@@ -137,6 +133,15 @@ export default function TodayScreen() {
       progress: SLEEP.lastNight.totalMinutes / SLEEP.targetMinutes,
       points: pts.mind,
       detail: fmtSleep(SLEEP.lastNight.totalMinutes).replace(' ', '') + ' slept',
+    },
+    {
+      key: 'soul',
+      word: POINTS.soul.short,
+      icon: POINTS.soul.icon,
+      color: POINTS.soul.color,
+      progress: MEAL_TOTALS.todayCount / MEAL_DAILY_CAP,
+      points: pts.soul,
+      detail: `${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP} meals`,
     },
   ];
 

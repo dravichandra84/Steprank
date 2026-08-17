@@ -53,7 +53,9 @@ export type NudgeKind =
   /** Conditions outside are good right now — the weather.ts job, personalised. */
   | 'window'
   /** Something actually went well. Rare on purpose. */
-  | 'celebrate';
+  | 'celebrate'
+  /** Before the day starts. Says nothing about today, because there is no today yet. */
+  | 'quiet';
 
 export interface Nudge {
   /**
@@ -209,12 +211,27 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // Rule 7: before the day starts, the only thing worth saying is a rest
-  // suggestion — which is about the days BEHIND you, not today's total. Every
-  // other nudge here reasons about progress so far, and at 5am there isn't any.
+  // ── 7. Before the day starts. ───────────────────────────────────────────
+  // Every nudge above reasons about progress so far, and at 4am there isn't
+  // any — "76 points to go" at that hour is a false accusation, which is the
+  // whole reason for the 6am anchor.
+  //
+  // But returning nothing at all made the coach invisible to anyone who opens
+  // the app at night, and a feature nobody ever sees may as well not exist.
+  // So the pre-dawn answer is a line that makes no claim about today: it says
+  // the day hasn't started, which is true, useful, and impossible to read as
+  // criticism. A rest suggestion still outranks it, because that one is about
+  // the days behind you rather than the one ahead.
   if (input.hour < DAY_STARTS_AT_HOUR) {
     const rest = candidates.find((n) => n.kind === 'rest');
-    return rest ?? null;
+    if (rest) return rest;
+    return {
+      id: 'quiet',
+      kind: 'quiet',
+      icon: '🌙',
+      text: `Your day starts at ${DAY_STARTS_AT_HOUR}am. Nothing to chase yet — this is the rest half of it.`,
+      priority: 10,
+    };
   }
 
   if (candidates.length === 0) return null;

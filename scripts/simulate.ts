@@ -507,9 +507,14 @@ const checks: { label: string; pass: boolean; detail: string }[] = [];
     isRestDay: false,
   };
   const n = coachNudge(dawn);
+  // The rule is "say nothing about today's TOTAL before 6am", not "say nothing
+  // at all" — a coach that is invisible to anyone who opens the app at night
+  // may as well not exist. So a pre-dawn nudge is allowed, provided it makes no
+  // claim about progress. `quiet` and `rest` qualify; the rest do not.
+  const PROGRESS_KINDS = ['close', 'idle', 'window', 'celebrate', 'streak_save'];
   checks.push({
-    label: 'Silent before 6am',
-    pass: n === null,
+    label: 'No progress talk before 6am',
+    pass: n === null || !PROGRESS_KINDS.includes(n.kind),
     detail: `got ${n?.kind ?? 'null'}`,
   });
 }

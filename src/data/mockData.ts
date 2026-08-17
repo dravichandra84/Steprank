@@ -59,6 +59,46 @@ const NAMES = [
   'WarmUp', 'CoolDown',
 ];
 
+/**
+ * Enough distinct nicknames for every generated person in the mock city.
+ *
+ * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
+ * The curated list above holds 50 names, and the zone boards generate 156
+ * people. Worse, the old index was `(i * 3 + zone.length)` — and 'north' and
+ * 'south' are both five letters, 'east' and 'west' both four — so those pairs
+ * of zones produced the SAME name at the same index. The result was visible on
+ * the most prominent board in the app: the All Stars podium showed PaceMaker
+ * in both 2nd and 3rd, with QuietMile on the podium and again at #4.
+ *
+ * Two names on one podium reads as a bug, because on a real leaderboard it
+ * would be one. So the pool is extended by pairing word halves until there are
+ * comfortably more names than people, and assignment is by a globally unique
+ * index rather than anything derived from the zone's spelling.
+ */
+const NAME_HEADS = [
+  'Dawn', 'Iron', 'Quiet', 'Swift', 'Steady', 'Bright', 'Silent', 'Wild',
+  'North', 'River', 'Stone', 'Golden', 'Rapid', 'Open', 'Salt', 'Free',
+];
+const NAME_TAILS = [
+  'Runner', 'Lotus', 'Mile', 'Foot', 'Root', 'Hawk', 'Lane', 'Pine',
+  'Step', 'Ranger', 'Walker', 'Turn', 'Ash', 'Gear', 'Tide', 'Kite',
+];
+
+export const PERSON_NAMES: string[] = (() => {
+  const pool = [...NAMES];
+  const seen = new Set(pool);
+  for (const head of NAME_HEADS) {
+    for (const tail of NAME_TAILS) {
+      const name = head + tail;
+      if (!seen.has(name)) {
+        seen.add(name);
+        pool.push(name);
+      }
+    }
+  }
+  return pool;
+})();
+
 export const CURRENT_USER: UserProfile = {
   name: 'You',
   nickname: 'SouthPaw',
@@ -417,9 +457,13 @@ function person(
   // Mock year-to-date HP implied by this month's total (~15 months of runway
   // spread so the board shows a realistic mix of all four tiers).
   const yearHp = Math.round(total * 15);
+  // Unique across every zone: the zone's POSITION, not its spelling. The old
+  // index used `zone.length`, which is 5 for both north and south and 4 for
+  // both east and west — so those pairs drew identical names.
+  const nameIndex = ZONES.indexOf(zone) * 64 + i;
   return {
     id: isSelf ? 'self' : `${zone}-${i}`,
-    name: isSelf ? (CURRENT_USER.nickname ?? 'You') : NAMES[(i * 3 + zone.length) % NAMES.length],
+    name: isSelf ? (CURRENT_USER.nickname ?? 'You') : PERSON_NAMES[nameIndex % PERSON_NAMES.length],
     avatar: isSelf ? CURRENT_USER.avatar : AVATARS[i % AVATARS.length],
     zone,
     ageBand: band ?? MOCK_BANDS[i % MOCK_BANDS.length],
