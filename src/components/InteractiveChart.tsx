@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
+import { StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import Animated, { LinearTransition, useAnimatedStyle } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
+import { fillDelay, useFillProgress } from './Fill';
 
 export type ChartScale = 'day' | 'week' | 'month';
 
@@ -40,6 +41,45 @@ const BAR_LAYOUT = LinearTransition.duration(180);
 function useStyles() {
   const c = useTheme();
   return useMemo(() => makeStyles(c), [c]);
+}
+
+/**
+ * One column. Grows from the axis when the screen opens, same timing as every
+ * other bar in the app — see components/Fill.tsx.
+ */
+function ChartBar({
+  height,
+  accentHeight,
+  color,
+  accentColor,
+  dimmed,
+  delay,
+  style,
+  accentStyle,
+}: {
+  height: number;
+  accentHeight: number;
+  color: string;
+  accentColor: string;
+  dimmed: boolean;
+  delay: number;
+  style: StyleProp<ViewStyle>;
+  accentStyle: StyleProp<ViewStyle>;
+}) {
+  const grow = useFillProgress(1, delay);
+  const barStyle = useAnimatedStyle(() => ({ height: height * grow.value }));
+  const accent = useAnimatedStyle(() => ({ height: accentHeight * grow.value }));
+
+  return (
+    <Animated.View
+      layout={BAR_LAYOUT}
+      style={[style, { backgroundColor: color, opacity: dimmed ? 0.32 : 1 }, barStyle]}
+    >
+      {accentHeight > 0 && (
+        <Animated.View style={[accentStyle, { backgroundColor: accentColor }, accent]} />
+      )}
+    </Animated.View>
+  );
 }
 
 export function InteractiveChart({
@@ -122,26 +162,19 @@ export function InteractiveChart({
               activeOpacity={0.7}
               onPress={() => setSelected(isSel ? null : i)}
             >
-              <Animated.View
-                layout={BAR_LAYOUT}
-                style={[
-                  styles.bar,
-                  {
-                    height: h,
-                    backgroundColor: p.value === 0 ? c.neutral : color,
-                    opacity: selected === null || isSel ? 1 : 0.32,
-                  },
-                ]}
-              >
-                {accentH > 0 && (
-                  <View
-                    style={[
-                      styles.barAccent,
-                      { height: accentH, backgroundColor: accentColor ?? c.sweat },
-                    ]}
-                  />
-                )}
-              </Animated.View>
+              {/* Heights here are absolute pixels rather than a percentage of
+                  a track, so the column grows via ChartBar's own shared value.
+                  `layout` still handles the re-flow when the scale changes. */}
+              <ChartBar
+                height={h}
+                accentHeight={accentH}
+                color={p.value === 0 ? c.neutral : color}
+                accentColor={accentColor ?? c.sweat}
+                dimmed={selected !== null && !isSel}
+                delay={fillDelay(i)}
+                style={styles.bar}
+                accentStyle={styles.barAccent}
+              />
             </TouchableOpacity>
           );
         })}

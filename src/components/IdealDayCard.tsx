@@ -7,6 +7,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { POINTS, POINT_ORDER, HEALTH } from '../data/points';
 import { AGE_BANDS, ageBandFor, ageFromBirthYear, dailyTargetFor } from '../data/ageTargets';
 import { UserProfile } from '../types';
+import { Fill, fillDelay } from './Fill';
 
 /**
  * What a full day looks like for this person, and what each pillar is worth.
@@ -69,7 +70,7 @@ export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
 
       <Text style={styles.blurb}>{band.blurb}</Text>
 
-      {POINT_ORDER.map((k) => {
+      {POINT_ORDER.map((k, i) => {
         const meta = POINTS[k];
         const row = rows.find((r) => r.key === k)!;
         return (
@@ -81,8 +82,11 @@ export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
               <Text style={[styles.rowPts, { color: meta.color }]}>{meta.weightPct} pts</Text>
             </View>
             <View style={styles.track}>
-              <View
-                style={[styles.fill, { width: `${meta.weightPct}%`, backgroundColor: meta.color }]}
+              <Fill
+                progress={meta.weightPct / 100}
+                color={meta.color}
+                style={styles.fill}
+                delay={fillDelay(i)}
               />
             </View>
             <Text style={styles.rowTarget}>{row.target}</Text>

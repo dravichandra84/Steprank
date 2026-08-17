@@ -5,6 +5,7 @@ import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
+import { FillColumn, fillDelay } from './Fill';
 import { bmiFor } from '../data/ageTargets';
 import { UserProfile } from '../types';
 
@@ -89,14 +90,12 @@ export function WeightTrend({ profile }: { profile: UserProfile | null }) {
               return (
                 <View key={e.date} style={styles.barCol}>
                   <View style={styles.barTrack}>
-                    <View
-                      style={[
-                        styles.bar,
-                        {
-                          height: `${Math.max(6, h)}%`,
-                          backgroundColor: isLast ? c.primary : c.primaryDim,
-                        },
-                      ]}
+                    <FillColumn
+                      progress={h / 100}
+                      color={isLast ? c.primary : c.primaryDim}
+                      style={styles.bar}
+                      minPct={6}
+                      delay={fillDelay(i)}
                     />
                   </View>
                   <Text style={styles.barLabel}>{e.date.slice(5, 7)}</Text>

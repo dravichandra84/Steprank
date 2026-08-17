@@ -34,6 +34,7 @@ import {
 } from '../data/mockData';
 import { MealCard } from '../components/MealCard';
 import { BadgeGrid } from '../components/BadgeGrid';
+import { FillOpacity, fillDelay } from '../components/Fill';
 import { BADGES, BADGE_STATS, RARITY, RARITY_ORDER } from '../data/badges';
 import { CoachCard } from '../components/CoachCard';
 import { daysUntilMonthReset } from '../data/tiers';
@@ -183,23 +184,31 @@ export default function TodayScreen() {
           {Math.max(0, target.idealHealthPoints - score.total)} to a full day
         </Text>
         <View style={styles.pulseBar}>
-          {score.pillars.map((p) => (
-            <View
+          {/* Segment widths are the FIXED pillar weights (70/20/10), so what
+              fills here is each segment's opacity — how much of its share has
+              actually been earned. Animating the widths instead would imply
+              the weights themselves change during the day. */}
+          {score.pillars.map((p, i) => (
+            <FillOpacity
               key={p.key}
-              style={{
-                width: `${p.weight * 100}%`,
-                height: '100%',
-                backgroundColor: p.color,
-                opacity: 0.2 + (p.normalised / 100) * 0.8,
-              }}
+              progress={p.normalised / 100}
+              color={p.color}
+              delay={fillDelay(i)}
+              style={{ width: `${p.weight * 100}%`, height: '100%' }}
             />
           ))}
         </View>
 
         <View style={styles.ringRow}>
-          {pillars.map((p) => (
+          {pillars.map((p, i) => (
             <View key={p.key} style={styles.ringCol}>
-              <ProgressRing progress={p.progress} size={84} strokeWidth={8} color={p.color}>
+              <ProgressRing
+                progress={p.progress}
+                size={84}
+                strokeWidth={8}
+                color={p.color}
+                delay={fillDelay(i)}
+              >
                 <Text style={styles.ringIcon}>{p.icon}</Text>
               </ProgressRing>
               <Text style={[styles.ringWord, { color: p.color }]}>{p.word}</Text>

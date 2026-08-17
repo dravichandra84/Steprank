@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
 import { ReactionRow } from '../components/ReactionRow';
+import { Fill, fillDelay } from '../components/Fill';
 import { ReactionKey, ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
@@ -255,7 +256,7 @@ function FriendCard({
           through their day they are. The gap between bar and marker IS the
           pace judgement, shown rather than asserted. */}
       <View style={styles.track}>
-        <View style={[styles.fill, { width: `${pct * 100}%`, backgroundColor: paceColor }]} />
+        <Fill progress={pct} color={paceColor} style={styles.fill} />
         <View style={[styles.nowMark, { left: `${day.dayProgress * 100}%` }]} />
       </View>
 
@@ -268,7 +269,7 @@ function FriendCard({
 
       {open && (
         <View style={styles.body}>
-          {POINT_ORDER.map((k) => {
+          {POINT_ORDER.map((k, i) => {
             const meta = POINTS[k];
             const share = link.today.total ? (link.today[k] / link.today.total) * 100 : 0;
             return (
@@ -277,8 +278,11 @@ function FriendCard({
                   {meta.icon} {meta.name}
                 </Text>
                 <View style={styles.pillarTrack}>
-                  <View
-                    style={[styles.pillarFill, { width: `${share}%`, backgroundColor: meta.color }]}
+                  <Fill
+                    progress={share / 100}
+                    color={meta.color}
+                    style={styles.pillarFill}
+                    delay={fillDelay(i)}
                   />
                 </View>
                 <Text style={[styles.pillarValue, { color: meta.color }]}>{link.today[k]}</Text>

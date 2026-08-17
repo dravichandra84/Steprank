@@ -4,6 +4,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
 import { MEDALS, Podium } from '../components/Podium';
+import { Fill, fillDelay } from '../components/Fill';
 import { Collapsible } from '../components/Collapsible';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { radii, spacing, typography } from '../theme/theme';
@@ -134,7 +135,7 @@ export default function LeaderboardScreen() {
             </View>
           </View>
 
-          {POINT_ORDER.map((k) => {
+          {POINT_ORDER.map((k, i) => {
             const meta = POINTS[k];
             const pct = MY_HEALTH.total ? (MY_HEALTH[k] / MY_HEALTH.total) * 100 : 0;
             return (
@@ -143,7 +144,12 @@ export default function LeaderboardScreen() {
                   {meta.icon} {meta.name}
                 </Text>
                 <View style={styles.hpTrack}>
-                  <View style={[styles.hpFill, { width: `${pct}%`, backgroundColor: meta.color }]} />
+                  <Fill
+                    progress={pct / 100}
+                    color={meta.color}
+                    style={styles.hpFill}
+                    delay={fillDelay(i)}
+                  />
                 </View>
                 <Text style={[styles.hpBarValue, { color: meta.color }]}>{MY_HEALTH[k]}</Text>
               </View>

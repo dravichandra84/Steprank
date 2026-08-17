@@ -7,6 +7,7 @@ import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { RARITY, badgeById } from '../data/badges';
 import { POINTS } from '../data/points';
+import { Fill } from '../components/Fill';
 import { TodayStackParamList } from '../navigation/types';
 
 type Props = NativeStackScreenProps<TodayStackParamList, 'BadgeDetail'>;
@@ -115,12 +116,7 @@ export default function BadgeDetailScreen({ route }: Props) {
             <Text style={styles.progressPct}>{Math.round(pct * 100)}%</Text>
           </View>
           <View style={styles.track}>
-            <View
-              style={[
-                styles.fill,
-                { width: `${Math.max(2, pct * 100)}%`, backgroundColor: rarity.color },
-              ]}
-            />
+            <Fill progress={pct} color={rarity.color} style={styles.fill} minPct={2} />
           </View>
           <Text style={styles.statusSub}>
             {badge.progress.toLocaleString()} of {badge.target.toLocaleString()}{' '}

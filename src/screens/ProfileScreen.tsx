@@ -26,6 +26,7 @@ import {
 } from '../data/mockData';
 import { Collapsible } from '../components/Collapsible';
 import { RewardPicker } from '../components/RewardPicker';
+import { Fill, fillDelay } from '../components/Fill';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { TIERS, daysUntilTierReset } from '../data/tiers';
 import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
@@ -158,15 +159,7 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.tierTrack}>
-          <View
-            style={[
-              styles.tierFill,
-              {
-                width: `${Math.max(3, MY_TIER_PROGRESS * 100)}%`,
-                backgroundColor: MY_TIER.color,
-              },
-            ]}
-          />
+          <Fill progress={MY_TIER_PROGRESS} color={MY_TIER.color} style={styles.tierFill} minPct={3} />
         </View>
 
         <Text style={styles.tierNext}>
@@ -264,19 +257,14 @@ export default function ProfileScreen({ navigation }: Props) {
           becomes a true YoY the moment a second year exists. */}
       <SectionTitle>Progress</SectionTitle>
       <Card>
-        {PROGRESS_BARS.map((b) => (
+        {PROGRESS_BARS.map((b, i) => (
           <View key={b.label} style={styles.progressRow}>
             <View style={styles.progressTop}>
               <Text style={styles.progressLabel}>{b.label}</Text>
               <Text style={[styles.progressValue, { color: b.color }]}>{b.value}</Text>
             </View>
             <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${Math.max(2, Math.min(1, b.progress) * 100)}%`, backgroundColor: b.color },
-                ]}
-              />
+              <Fill progress={b.progress} color={b.color} style={styles.progressFill} minPct={2} delay={fillDelay(i)} />
             </View>
             <Text style={styles.progressSub}>{b.sub}</Text>
           </View>
@@ -285,7 +273,7 @@ export default function ProfileScreen({ navigation }: Props) {
         {/* Where the points came from, over the chosen range. Same three
             pillars the Today rings and the leaderboard use — one vocabulary. */}
         <View style={styles.pillarSplit}>
-          {POINT_ORDER.map((k) => {
+          {POINT_ORDER.map((k, i) => {
             const split = range === 'month' ? MY_HEALTH : MY_HEALTH_YEAR;
             const pct = split.total ? (split[k] / split.total) * 100 : 0;
             return (
@@ -294,8 +282,11 @@ export default function ProfileScreen({ navigation }: Props) {
                   {POINTS[k].icon} {POINTS[k].short}
                 </Text>
                 <View style={styles.pillarTrack}>
-                  <View
-                    style={[styles.pillarFill, { width: `${pct}%`, backgroundColor: POINTS[k].color }]}
+                  <Fill
+                    progress={pct / 100}
+                    color={POINTS[k].color}
+                    style={styles.pillarFill}
+                    delay={fillDelay(i + 3)}
                   />
                 </View>
                 <Text style={[styles.pillarNum, { color: POINTS[k].color }]}>
@@ -334,11 +325,11 @@ export default function ProfileScreen({ navigation }: Props) {
             >
               <Text style={styles.monthLabel}>{h.label}</Text>
               <View style={styles.monthTrack}>
-                <View
-                  style={[
-                    styles.monthFill,
-                    { width: `${(h.hp / max) * 100}%`, backgroundColor: tier.color },
-                  ]}
+                <Fill
+                  progress={h.hp / max}
+                  color={tier.color}
+                  style={styles.monthFill}
+                  delay={fillDelay(idx)}
                 />
               </View>
               <Text style={styles.monthHp}>

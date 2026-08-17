@@ -4,6 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { Fill, useFillProgress } from './Fill';
 
 /**
  * Colour comes from the active palette; layout and type stay static.
@@ -51,14 +53,21 @@ export function SectionTitle({ children }: { children: React.ReactNode }) {
   return <Text style={styles.sectionTitle}>{children}</Text>;
 }
 
-export function ProgressBar({ progress, color }: { progress: number; color?: string }) {
+export function ProgressBar({
+  progress,
+  color,
+  delay = 0,
+}: {
+  progress: number;
+  color?: string;
+  /** Stagger within a list. See fillDelay(). */
+  delay?: number;
+}) {
   const c = useTheme();
   const styles = useStyles();
-  const fill = color ?? c.primary;
-  const pct = Math.max(0, Math.min(1, progress));
   return (
     <View style={styles.progressTrack}>
-      <View style={[styles.progressFill, { width: `${pct * 100}%`, backgroundColor: fill }]} />
+      <Fill progress={progress} color={color ?? c.primary} style={styles.progressFill} delay={delay} />
     </View>
   );
 }
@@ -131,6 +140,7 @@ export function ProgressRing({
   color,
   trackColor,
   children,
+  delay = 0,
 }: {
   size?: number;
   strokeWidth?: number;
@@ -138,13 +148,20 @@ export function ProgressRing({
   color?: string;
   trackColor?: string;
   children?: React.ReactNode;
+  delay?: number;
 }) {
   const c = useTheme();
   const ringColor = color ?? c.primary;
   const track = trackColor ?? c.neutral;
-  const pct = Math.max(0, Math.min(1, progress));
-  const angle = pct * 360;
   const half = size / 2;
+
+  // The ring is drawn as two rotated half-circles rather than an SVG arc, so
+  // "filling" it means animating those two rotations off one shared value.
+  // The second half is mounted unconditionally and simply sits at its start
+  // angle while the first half sweeps — mounting it partway through, as the
+  // static version did with `angle > 180`, would pop it into existence
+  // mid-animation.
+  const p = useFillProgress(progress, delay);
 
   const ringBase: ViewStyle = {
     position: 'absolute',
@@ -154,12 +171,24 @@ export function ProgressRing({
     borderWidth: strokeWidth,
   };
 
+  const firstHalf = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${Math.min(p.value * 360, 180) - 135}deg` }],
+  }));
+
+  const secondHalf = useAnimatedStyle(() => {
+    const angle = p.value * 360;
+    return {
+      opacity: angle > 180 ? 1 : 0,
+      transform: [{ rotate: `${Math.max(angle, 180) - 315}deg` }],
+    };
+  });
+
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View style={[ringBase, { borderColor: track }]} />
 
       <View style={{ position: 'absolute', right: 0, top: 0, width: half, height: size, overflow: 'hidden' }}>
-        <View
+        <Animated.View
           style={[
             ringBase,
             {
@@ -168,29 +197,27 @@ export function ProgressRing({
               borderRightColor: ringColor,
               borderBottomColor: 'transparent',
               borderLeftColor: 'transparent',
-              transform: [{ rotate: `${Math.min(angle, 180) - 135}deg` }],
             },
+            firstHalf,
           ]}
         />
       </View>
 
-      {angle > 180 && (
-        <View style={{ position: 'absolute', left: 0, top: 0, width: half, height: size, overflow: 'hidden' }}>
-          <View
-            style={[
-              ringBase,
-              {
-                left: 0,
-                borderBottomColor: ringColor,
-                borderLeftColor: ringColor,
-                borderTopColor: 'transparent',
-                borderRightColor: 'transparent',
-                transform: [{ rotate: `${angle - 315}deg` }],
-              },
-            ]}
-          />
-        </View>
-      )}
+      <View style={{ position: 'absolute', left: 0, top: 0, width: half, height: size, overflow: 'hidden' }}>
+        <Animated.View
+          style={[
+            ringBase,
+            {
+              left: 0,
+              borderBottomColor: ringColor,
+              borderLeftColor: ringColor,
+              borderTopColor: 'transparent',
+              borderRightColor: 'transparent',
+            },
+            secondHalf,
+          ]}
+        />
+      </View>
 
       <View style={{ alignItems: 'center' }}>{children}</View>
     </View>

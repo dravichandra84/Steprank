@@ -6,6 +6,7 @@ import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { Tier, daysUntilTierReset } from '../data/tiers';
+import { Fill } from './Fill';
 
 /**
  * Full-bleed backdrop tinted by the user's tier.
@@ -75,12 +76,7 @@ export function LevelHeader() {
       </View>
 
       <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            { width: `${Math.max(3, MY_TIER_PROGRESS * 100)}%`, backgroundColor: lvl.color },
-          ]}
-        />
+        <Fill progress={MY_TIER_PROGRESS} color={lvl.color} style={styles.fill} minPct={3} />
       </View>
 
       {/* Tiers run on Health Points earned this calendar year. Saying when it

@@ -7,6 +7,7 @@ import { EventCard } from '../components/EventCard';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { ReactionRow } from '../components/ReactionRow';
 import { Podium } from '../components/Podium';
+import { Fill, fillDelay } from '../components/Fill';
 import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
@@ -316,14 +317,12 @@ export default function ClanScreen({ navigation }: Props) {
                     {/* Share of the clan's best contributor, so the bar is a
                         comparison someone can act on rather than a raw number. */}
                     <View style={styles.memberTrack}>
-                      <View
-                        style={[
-                          styles.memberFill,
-                          {
-                            width: `${Math.max(3, (m.monthHp / topHp) * 100)}%`,
-                            backgroundColor: isMe ? c.primary : c.health,
-                          },
-                        ]}
+                      <Fill
+                        progress={m.monthHp / topHp}
+                        color={isMe ? c.primary : c.health}
+                        style={styles.memberFill}
+                        minPct={3}
+                        delay={fillDelay(i)}
                       />
                     </View>
                   </View>

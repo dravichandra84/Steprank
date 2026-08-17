@@ -4,6 +4,7 @@ import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { Badge, RARITY } from '../data/badges';
+import { Fill, fillDelay } from './Fill';
 
 /**
  * The badge grid — one medal per badge, three to a row.
@@ -46,7 +47,15 @@ function progressLabel(badge: Badge): string {
   return badge.unit ? `${p}/${t} ${badge.unit}` : `${p}/${t}`;
 }
 
-export function BadgeMedal({ badge, onPress }: { badge: Badge; onPress: () => void }) {
+export function BadgeMedal({
+  badge,
+  onPress,
+  delay = 0,
+}: {
+  badge: Badge;
+  onPress: () => void;
+  delay?: number;
+}) {
   const c = useTheme();
   const styles = useStyles();
   const color = RARITY[badge.rarity].color;
@@ -76,12 +85,7 @@ export function BadgeMedal({ badge, onPress }: { badge: Badge; onPress: () => vo
       {/* Every badge gets a track, earned or not, so rows read as one scale
           and the shape of what's left is visible at a glance. */}
       <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            { width: badge.earned ? '100%' : `${pct * 100}%`, backgroundColor: color },
-          ]}
-        />
+        <Fill progress={badge.earned ? 1 : pct} color={color} style={styles.fill} delay={delay} />
       </View>
 
       <Text style={[styles.meta, badge.earned && { color }]} numberOfLines={1}>
@@ -101,8 +105,8 @@ export function BadgeGrid({
   const styles = useStyles();
   return (
     <View style={styles.grid}>
-      {badges.map((b) => (
-        <BadgeMedal key={b.id} badge={b} onPress={() => onSelect(b.id)} />
+      {badges.map((b, i) => (
+        <BadgeMedal key={b.id} badge={b} onPress={() => onSelect(b.id)} delay={fillDelay(i)} />
       ))}
     </View>
   );
