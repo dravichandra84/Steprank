@@ -1,0 +1,1039 @@
+import { colors } from '../theme/theme';
+
+/**
+ * Badge ladder.
+ *
+ * ── THE SHAPE, AND WHY ────────────────────────────────────────────────────
+ * Deliberately front-loaded. The count per tier falls away as difficulty
+ * climbs:
+ *
+ *     ROOKIE  ████████████████████████████████  ~30   day one / week one
+ *     REGULAR ████████████████████████          ~25   first fortnight
+ *     RARE    ██████████████████                ~19   you're committed
+ *     EPIC    █████████████                     ~14   few people get here
+ *     MYTHIC  ████████                           ~9   almost nobody
+ *
+ * A ladder whose first rung is "walk 100km" loses everyone in week one. Early
+ * wins cost nothing and convert a curious installer into a returning user, so
+ * the widest tier is the one you can clear on your first day. The top tiers
+ * then gate on CONSISTENCY rather than volume, so the endgame rewards showing
+ * up rather than having free time.
+ *
+ * Split into INDIVIDUAL and COMMUNITY. Community badges can only be earned
+ * with other people, which makes them the recruiting surface — you literally
+ * cannot complete your collection alone.
+ *
+ * Every badge carries `howTo`: the concrete steps to actually get it. A badge
+ * you can see but can't work out how to earn is just a locked box, and locked
+ * boxes are demotivating rather than aspirational.
+ * ──────────────────────────────────────────────────────────────────────────
+ */
+
+export type BadgeRarity = 'rookie' | 'regular' | 'rare' | 'epic' | 'mythic';
+export type BadgeScope = 'individual' | 'community';
+/** Which point type a badge belongs to. 'all' spans more than one. */
+export type BadgePillar = 'heart' | 'soul' | 'mind' | 'all';
+
+export interface BadgeTierMeta {
+  key: BadgeRarity;
+  label: string;
+  tagline: string;
+  color: string;
+}
+
+export const RARITY: Record<BadgeRarity, BadgeTierMeta> = {
+  rookie: { key: 'rookie', label: 'ROOKIE', tagline: 'Day one stuff', color: colors.primary },
+  regular: { key: 'regular', label: 'REGULAR', tagline: 'A week or two in', color: colors.electric },
+  rare: { key: 'rare', label: 'RARE', tagline: "Now you're trying", color: colors.mind },
+  epic: { key: 'epic', label: 'EPIC', tagline: 'Few people get here', color: colors.hype },
+  mythic: { key: 'mythic', label: 'MYTHIC', tagline: 'Almost nobody', color: colors.gold },
+};
+
+export interface Badge {
+  id: string;
+  name: string;
+  /** The joke. Shown under the name — this is the bit people screenshot. */
+  flavour: string;
+  /** One-line unlock condition, for dense list rows. */
+  requirement: string;
+  /** The actual steps to earn it. Shown on the detail screen. */
+  howTo: string[];
+  /** Optional nudge — a shortcut, or the thing people get wrong. */
+  tip?: string;
+  icon: string;
+  rarity: BadgeRarity;
+  scope: BadgeScope;
+  pillar: BadgePillar;
+  earned: boolean;
+  /** Human date, shown on earned badges the way Apple Fitness does. */
+  earnedOn?: string;
+  progress: number;
+  target: number;
+  unit: string;
+  heldByPct: number;
+}
+
+const B = (b: Badge) => b;
+
+export const BADGES: Badge[] = [
+  // ═══════════════════════ INDIVIDUAL · ROOKIE ═══════════════════════
+  // The widest tier in the app. Most of these fall out of simply setting the
+  // app up and using it once, which is the point.
+
+  B({
+    id: 'i-boot', pillar: 'all', name: 'Boot Sequence',
+    flavour: 'Everyone starts somewhere. You started here.',
+    requirement: 'Connect your watch',
+    howTo: [
+      'Open Settings → All-day tracking.',
+      'Allow StepRank to read from Apple Health or Health Connect.',
+      'Your steps appear on Today within a minute.',
+    ],
+    tip: 'No watch? Your phone counts steps too — you still get this one.',
+    icon: '🔌', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 98,
+  }),
+  B({
+    id: 'i-nametag', pillar: 'all', name: 'Name Tag',
+    flavour: 'A nickname and a face. You exist now.',
+    requirement: 'Choose your nickname and avatar',
+    howTo: [
+      'Pick a nickname at signup — it is the only name others ever see.',
+      'Choose any avatar from the grid.',
+    ],
+    tip: 'Your nickname is permanent, so pick one you will still like in a year.',
+    icon: '🏷️', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 99,
+  }),
+  B({
+    id: 'i-number', pillar: 'heart', name: 'Know Your Number',
+    flavour: 'Your target is not 10,000. It is yours.',
+    requirement: 'See your personal daily target',
+    howTo: [
+      'Enter your birth year during signup.',
+      'Open Today and read the ideal-day card.',
+    ],
+    tip: 'Your target is scaled to your age, so you only ever compete with people on the same one.',
+    icon: '🎚️', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 96,
+  }),
+  B({
+    id: 'i-thousand', pillar: 'heart', name: 'Four Figures',
+    flavour: 'One thousand steps. It counts. It all counts.',
+    requirement: '1,000 steps in a day',
+    howTo: [
+      'Walk about ten minutes at an easy pace.',
+      'Steps sync automatically — nothing to press.',
+    ],
+    icon: '🚶', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 95,
+  }),
+  B({
+    id: 'i-lace', pillar: 'heart', name: 'Lace Up',
+    flavour: 'The hardest part was the first three minutes.',
+    requirement: 'Record your first workout',
+    howTo: [
+      'Open the Session tab.',
+      'Pick Walk, Run or Cycle and hit Start.',
+      'Stop when you are done — anything over five minutes counts.',
+    ],
+    tip: 'Recorded sessions are the only ones that count toward prizes.',
+    icon: '👟', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '15 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 84,
+  }),
+  B({
+    id: 'i-goal', pillar: 'heart', name: 'Target Acquired',
+    flavour: 'Your first goal. There will be many more.',
+    requirement: 'Hit your daily goal once',
+    howTo: [
+      'Reach your age-scaled step target in a single day.',
+      'Watch the Heart ring on Today close.',
+    ],
+    tip: 'Going far past the target earns less, not more. The ring is the whole job.',
+    icon: '🎯', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 79,
+  }),
+  B({
+    id: 'i-bite', pillar: 'soul', name: 'First Bite',
+    flavour: 'A photo of food that was actually good for you. Rare.',
+    requirement: 'Log your first meal',
+    howTo: [
+      'Open Session → Meals today.',
+      'Photograph a meal in the app.',
+    ],
+    tip: 'It has to be taken in-app. Camera-roll photos do not count — that is the anti-cheat.',
+    icon: '🥑', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 71,
+  }),
+  B({
+    id: 'i-lights', pillar: 'mind', name: 'Lights Out',
+    flavour: 'You slept. We noticed. That is the whole badge.',
+    requirement: 'Record one night of sleep',
+    howTo: [
+      'Wear your watch to bed.',
+      'Open the app the next morning to sync it.',
+    ],
+    tip: 'Sleep is scored on consistency, never duration. One night just gets you started.',
+    icon: '🌙', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '17 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 66,
+  }),
+  B({
+    id: 'i-scout', pillar: 'all', name: 'Scout',
+    flavour: 'You looked. Everybody looks.',
+    requirement: 'Check the leaderboard',
+    howTo: ['Open the Leaderboard tab and find your row.'],
+    tip: 'Mid-pack on day one is normal — the Improving board is where new people win.',
+    icon: '🔭', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 91,
+  }),
+  B({
+    id: 'i-twoday', pillar: 'heart', name: 'Back For More',
+    flavour: 'Day two. Statistically, this is the hard one.',
+    requirement: 'Hit your goal two days running',
+    howTo: [
+      'Hit your daily goal.',
+      'Do it again tomorrow.',
+    ],
+    tip: 'Two days is where a streak officially becomes a streak.',
+    icon: '🔂', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '17 Jan 2026', progress: 2, target: 2, unit: 'days', heldByPct: 62,
+  }),
+  B({
+    id: 'i-morning', pillar: 'heart', name: 'Morning Person',
+    flavour: 'Something happened before 9am and it was you.',
+    requirement: '1,000 steps before 9am',
+    howTo: [
+      'Walk for ten minutes before 9am.',
+      'A walk to breakfast counts.',
+    ],
+    icon: '☀️', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '18 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 57,
+  }),
+  B({
+    id: 'i-evening', pillar: 'heart', name: 'After Hours',
+    flavour: 'The post-dinner lap. Bengaluru specialty.',
+    requirement: 'A recorded walk after 7pm',
+    howTo: [
+      'Start a Walk session any time after 7pm.',
+      'Ten minutes is plenty.',
+    ],
+    icon: '🌆', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 54,
+  }),
+  B({
+    id: 'i-baseline', pillar: 'mind', name: 'Baseline',
+    flavour: 'A number only you will ever see.',
+    requirement: 'Log your weight once',
+    howTo: ['Open Profile → weight trend and enter today\'s weight.'],
+    tip: 'Private forever. It never appears on a leaderboard, a clan roster, or anyone else\'s screen.',
+    icon: '⚖️', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 49,
+  }),
+  B({
+    id: 'i-restfirst', pillar: 'mind', name: 'Permission To Rest',
+    flavour: 'You took a day off and the app did not tell you off.',
+    requirement: 'Take your first rest day',
+    howTo: [
+      'Mark a day as a rest day on Today.',
+      'Do nothing. That is the badge.',
+    ],
+    tip: 'Rest days never break a streak here. That is deliberate.',
+    icon: '🛋️', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '19 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 45,
+  }),
+  B({
+    id: 's-threeday', pillar: 'soul', name: 'Three Square',
+    flavour: 'Three days of logging. The fridge has been reorganised.',
+    requirement: 'Log a meal 3 days running',
+    howTo: ['Photograph at least one meal a day, three days in a row.'],
+    icon: '🥕', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '19 Jan 2026', progress: 3, target: 3, unit: 'days', heldByPct: 48,
+  }),
+  B({
+    id: 'm-earlynight', pillar: 'mind', name: 'Early Night',
+    flavour: 'In bed before 10pm. On purpose. Voluntarily.',
+    requirement: 'Bed before 10pm once',
+    howTo: ['Be asleep before 10pm with your watch on.'],
+    icon: '🛏️', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '20 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 41,
+  }),
+
+  // ═══════════════════════ INDIVIDUAL · REGULAR ═══════════════════════
+
+  B({
+    id: 'i-warmup', pillar: 'heart', name: 'Warm Up Act',
+    flavour: 'Three days. The app is now slightly nervous.',
+    requirement: '3-day streak',
+    howTo: ['Hit your daily goal three days in a row.'],
+    icon: '🌱', rarity: 'regular', scope: 'individual',
+    earned: true, earnedOn: '18 Jan 2026', progress: 3, target: 3, unit: 'days', heldByPct: 44,
+  }),
+  B({
+    id: 'i-week', pillar: 'heart', name: 'Seven Day Itch',
+    flavour: 'A full week. This is where most people stop.',
+    requirement: '7-day streak',
+    howTo: ['Hit your goal seven days running.'],
+    tip: 'Earn a freeze day first — it covers the one day life gets in the way.',
+    icon: '🔥', rarity: 'regular', scope: 'individual',
+    earned: true, earnedOn: '22 Jan 2026', progress: 7, target: 7, unit: 'days', heldByPct: 27,
+  }),
+  B({
+    id: 'i-hattrick', pillar: 'all', name: 'Hat Trick',
+    flavour: 'Heart, Soul and Mind on the same day.',
+    requirement: 'All three pillars in one day',
+    howTo: [
+      'Hit your step goal.',
+      'Log at least one meal.',
+      'Record that night\'s sleep.',
+    ],
+    tip: 'A full 100-point day needs all three. Steps alone caps you at 70.',
+    icon: '🎩', rarity: 'regular', scope: 'individual',
+    earned: true, earnedOn: '21 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 29,
+  }),
+  B({
+    id: 'i-tenk', pillar: 'heart', name: 'Double Digits',
+    flavour: 'The number everyone quotes and nobody hits.',
+    requirement: '10,000 steps in a day',
+    howTo: ['Walk 10,000 steps in a single day — roughly 90 minutes total.'],
+    tip: 'Only worth chasing if 10k is near your own target. Overshooting earns less.',
+    icon: '🔟', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 8460, target: 10000, unit: 'steps', heldByPct: 38,
+  }),
+  B({
+    id: 'i-dawn', pillar: 'heart', name: 'Dawn Patrol',
+    flavour: 'Bengaluru at 6am is a different city and you know it.',
+    requirement: '2,000 steps before 7am, 5 times',
+    howTo: ['Get 2,000 steps in before 7am on five separate mornings.'],
+    icon: '🌅', rarity: 'regular', scope: 'individual',
+    earned: true, earnedOn: '2 Feb 2026', progress: 5, target: 5, unit: 'mornings', heldByPct: 31,
+  }),
+  B({
+    id: 'i-earlybird', pillar: 'heart', name: 'Beat The Alarm',
+    flavour: 'Up and moving before the city switched on.',
+    requirement: 'Session started before 6am',
+    howTo: ['Start any recorded session before 6am.'],
+    icon: '⏰', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 18,
+  }),
+  B({
+    id: 'i-nightowl', pillar: 'mind', name: 'Reformed Night Owl',
+    flavour: 'Asleep before midnight. Five times. Growth.',
+    requirement: 'Bed before midnight, 5 nights',
+    howTo: ['Be asleep before midnight on five nights, watch on.'],
+    icon: '🦉', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 3, target: 5, unit: 'nights', heldByPct: 22,
+  }),
+  B({
+    id: 'm-weekrhythm', pillar: 'mind', name: 'Steady Rhythm',
+    flavour: 'Seven nights, same window. Your body noticed.',
+    requirement: '7 nights consistent bedtime',
+    howTo: ['Go to bed within the same 45-minute window seven nights running.'],
+    tip: 'Consistency is the whole score. A steady 6 hours beats a ragged 9.',
+    icon: '〰️', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 5, target: 7, unit: 'nights', heldByPct: 17,
+  }),
+  B({
+    id: 'm-restday', pillar: 'mind', name: 'Rest Is Training',
+    flavour: 'You took a rest day and did not feel guilty. Progress.',
+    requirement: 'Take 5 logged rest days',
+    howTo: ['Mark five rest days across any period.'],
+    icon: '💤', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 3, target: 5, unit: 'days', heldByPct: 20,
+  }),
+  B({
+    id: 'i-fivefuel', pillar: 'soul', name: 'Meal Prep Era',
+    flavour: 'Five logged meals. Someone has discovered a lunchbox.',
+    requirement: 'Log 5 meals',
+    howTo: ['Photograph five meals in the app.'],
+    icon: '🍱', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 3, target: 5, unit: 'meals', heldByPct: 25,
+  }),
+  B({
+    id: 's-greens', pillar: 'soul', name: 'Eat Your Greens',
+    flavour: 'Your mother would like this badge very much.',
+    requirement: 'Log 10 meals',
+    howTo: ['Photograph ten meals.'],
+    icon: '🥬', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 6, target: 10, unit: 'meals', heldByPct: 21,
+  }),
+  B({
+    id: 's-breakfast', pillar: 'soul', name: 'Breakfast Club',
+    flavour: 'You ate before 9am. Seven times. Extraordinary.',
+    requirement: 'Log 7 breakfasts',
+    howTo: ['Photograph a meal before 9am on seven days.'],
+    icon: '🍌', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 4, target: 7, unit: 'breakfasts', heldByPct: 19,
+  }),
+  B({
+    id: 's-homecook', pillar: 'soul', name: 'Home Cook',
+    flavour: 'Cooked, photographed, eaten. In that order, hopefully.',
+    requirement: 'Log 15 home-cooked meals',
+    howTo: ['Tag fifteen logged meals as home-cooked.'],
+    icon: '🍳', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 7, target: 15, unit: 'meals', heldByPct: 16,
+  }),
+  B({
+    id: 's-hydrate', pillar: 'soul', name: 'Well Watered',
+    flavour: 'Bengaluru summer respects nobody. You came prepared.',
+    requirement: 'Hit your water goal 10 days',
+    howTo: ['Log water and hit the daily goal on ten days.'],
+    icon: '💧', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 5, target: 10, unit: 'days', heldByPct: 23,
+  }),
+
+  // ═══════════════════════ INDIVIDUAL · RARE ═══════════════════════
+
+  B({
+    id: 'i-fortnight', pillar: 'heart', name: 'Fortnight',
+    flavour: 'Fourteen days. It is becoming a habit, not a phase.',
+    requirement: '14-day streak',
+    howTo: ['Hit your goal fourteen days running.'],
+    tip: 'Fourteen consecutive days also maxes the streak half of your multiplier.',
+    icon: '📈', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 12, target: 14, unit: 'days', heldByPct: 10,
+  }),
+  B({
+    id: 'i-monsoon', pillar: 'heart', name: 'Monsoon Menace',
+    flavour: 'It was raining sideways and you went anyway.',
+    requirement: 'Session in heavy rain',
+    howTo: ['Record any outdoor session while heavy rain is falling in your area.'],
+    tip: 'The app checks the weather for you. No proof needed beyond turning up.',
+    icon: '🌧️', rarity: 'rare', scope: 'individual',
+    earned: true, earnedOn: '11 Jun 2026', progress: 1, target: 1, unit: '', heldByPct: 7,
+  }),
+  B({
+    id: 'i-century', pillar: 'heart', name: 'The Century',
+    flavour: 'One hundred kilometres. On your own legs.',
+    requirement: '100 km lifetime',
+    howTo: ['Accumulate 100km of walking, running and cycling. No deadline.'],
+    icon: '💯', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 61, target: 100, unit: 'km', heldByPct: 11,
+  }),
+  B({
+    id: 'i-twentyk', pillar: 'heart', name: 'Twenty Thousand',
+    flavour: 'A day so long your watch asked if you were okay.',
+    requirement: '20,000 steps in a day',
+    howTo: ['Walk 20,000 steps in one day.'],
+    tip: 'Register it as an event day first — otherwise the overreach curve trims your points.',
+    icon: '🌪️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 12730, target: 20000, unit: 'steps', heldByPct: 8,
+  }),
+  B({
+    id: 'i-cartographer', pillar: 'heart', name: 'Cartographer',
+    flavour: 'Steps in five pincodes. Go outside more, clearly.',
+    requirement: '5 different pincodes',
+    howTo: ['Record sessions in five different pincodes. Travel counts.'],
+    icon: '🗺️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 2, target: 5, unit: 'pincodes', heldByPct: 5,
+  }),
+  B({
+    id: 'i-bodyclock', pillar: 'mind', name: 'Body Clock',
+    flavour: 'Same bedtime, fourteen nights. Future you says thanks.',
+    requirement: '14 nights consistent bedtime',
+    howTo: ['Keep bedtime inside the same window for fourteen nights.'],
+    icon: '🕰️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 9, target: 14, unit: 'nights', heldByPct: 6,
+  }),
+  B({
+    id: 'i-heatwave', pillar: 'all', name: 'Heat Wave',
+    flavour: 'You reached the 1.7× multiplier. Everything counts more now.',
+    requirement: 'Reach 21 active days in a month',
+    howTo: ['Be active on 21 days within one calendar month.'],
+    tip: 'The multiplier resets on the 1st, so start early in the month.',
+    icon: '🌡️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 19, target: 21, unit: 'days', heldByPct: 9,
+  }),
+  B({
+    id: 's-fortnight', pillar: 'soul', name: 'Two Week Table',
+    flavour: 'Fourteen days of logging. This is a habit now.',
+    requirement: 'Log a meal 14 days running',
+    howTo: ['Photograph at least one meal a day for fourteen days.'],
+    icon: '📅', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 8, target: 14, unit: 'days', heldByPct: 9,
+  }),
+  B({
+    id: 's-rainbow', pillar: 'soul', name: 'Full Rainbow',
+    flavour: 'Five colours on one plate. Genuinely impressive.',
+    requirement: 'Log 5 meals with 5+ vegetables',
+    howTo: ['Photograph five meals that each contain five or more vegetables.'],
+    icon: '🌈', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 2, target: 5, unit: 'meals', heldByPct: 7,
+  }),
+  B({
+    id: 's-local', pillar: 'soul', name: 'Local Flavour',
+    flavour: 'Ragi, millet, curd rice. The old ways were correct.',
+    requirement: 'Log 10 traditional South Indian meals',
+    howTo: ['Photograph and tag ten traditional South Indian meals.'],
+    icon: '🍛', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 4, target: 10, unit: 'meals', heldByPct: 6,
+  }),
+
+  // ═══════════════════════ INDIVIDUAL · EPIC ═══════════════════════
+
+  B({
+    id: 'i-unbroken', pillar: 'heart', name: 'Unbroken',
+    flavour: 'Thirty days. No excuses, no gaps, no drama.',
+    requirement: '30-day streak',
+    howTo: ['Hit your daily goal thirty days in a row.'],
+    tip: 'Bank your freeze days before you start. One bad day should not cost you a month.',
+    icon: '💎', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 12, target: 30, unit: 'days', heldByPct: 3,
+  }),
+  B({
+    id: 'i-fullhouse', pillar: 'all', name: 'Full House',
+    flavour: 'All three pillars, seven days running.',
+    requirement: 'All three pillars, 7 days straight',
+    howTo: ['Hit steps, log a meal and record sleep — every day for a week.'],
+    icon: '🎴', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 4, target: 7, unit: 'days', heldByPct: 2,
+  }),
+  B({
+    id: 'i-perfectmonth', pillar: 'all', name: 'Flawless',
+    flavour: 'Twenty-eight active days. The 2× multiplier is yours.',
+    requirement: '28 active days in one month',
+    howTo: ['Be active on 28 days inside one calendar month.'],
+    icon: '🏆', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 19, target: 28, unit: 'days', heldByPct: 1.5,
+  }),
+  B({
+    id: 'i-legend', pillar: 'all', name: 'Local Legend',
+    flavour: 'Top ten in your zone. Strangers know your avatar.',
+    requirement: 'Top 10 in your zone for a month',
+    howTo: ['Finish a month inside the top 10 of your area and age group.'],
+    icon: '👑', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 1,
+  }),
+  B({
+    id: 'i-marathon', pillar: 'heart', name: 'The Distance',
+    flavour: 'Forty-two kilometres in one week.',
+    requirement: '42 km in a single week',
+    howTo: ['Cover 42km across any seven-day window.'],
+    icon: '🏅', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 18, target: 42, unit: 'km', heldByPct: 2,
+  }),
+  B({
+    id: 's-fifty', pillar: 'soul', name: 'Fifty Plates',
+    flavour: 'Fifty logged meals. You have a photo album of lunch.',
+    requirement: 'Log 50 meals',
+    howTo: ['Photograph fifty meals. No time limit.'],
+    icon: '🍲', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 11, target: 50, unit: 'meals', heldByPct: 2.5,
+  }),
+  B({
+    id: 's-nourished', pillar: 'soul', name: 'Nourished',
+    flavour: 'Soul Points every single day for a month.',
+    requirement: 'Log a meal 30 days running',
+    howTo: ['Photograph a meal every day for thirty consecutive days.'],
+    icon: '🌿', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 11, target: 30, unit: 'days', heldByPct: 1.8,
+  }),
+  B({
+    id: 'm-monthclock', pillar: 'mind', name: 'Swiss Movement',
+    flavour: 'Thirty nights of rhythm. Your body clock is a machine.',
+    requirement: '30 nights consistent bedtime',
+    howTo: ['Hold the same bedtime window for thirty nights.'],
+    icon: '⌚', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 9, target: 30, unit: 'nights', heldByPct: 1.4,
+  }),
+
+  // ═══════════════════════ INDIVIDUAL · MYTHIC ═══════════════════════
+
+  B({
+    id: 'i-mythic', pillar: 'all', name: 'Crowned',
+    flavour: 'Mythic tier. There is nothing above this. Yet.',
+    requirement: 'Reach Mythic tier in a year',
+    howTo: [
+      'Earn Health Points steadily across the year.',
+      'Cross 24,000 HP before 31 December.',
+    ],
+    tip: 'Tier runs on the year total and resets 1 January, so a strong finish matters.',
+    icon: '🏆', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 9840, target: 24000, unit: 'HP', heldByPct: 0.2,
+  }),
+  B({
+    id: 'i-ghost', pillar: 'heart', name: 'Ghost Runner',
+    flavour: 'A full year. You are why the leaderboard has a scroll bar.',
+    requirement: '365-day streak',
+    howTo: ['Hit your goal every day for a year.'],
+    tip: 'Freeze days are the only reason anyone has ever finished this.',
+    icon: '👻', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 12, target: 365, unit: 'days', heldByPct: 0.1,
+  }),
+  B({
+    id: 'i-kilo', pillar: 'heart', name: 'Kilo Club',
+    flavour: 'A thousand kilometres. Bengaluru to Mumbai. Twice-ish.',
+    requirement: '1,000 km lifetime',
+    howTo: ['Accumulate 1,000km across your whole time on StepRank.'],
+    icon: '🏔️', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 61, target: 1000, unit: 'km', heldByPct: 0.3,
+  }),
+  B({
+    id: 's-century', pillar: 'soul', name: 'Hundred Plates',
+    flavour: 'One hundred meals. You have quietly changed how you eat.',
+    requirement: 'Log 100 meals',
+    howTo: ['Photograph one hundred meals.'],
+    icon: '🏵️', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 11, target: 100, unit: 'meals', heldByPct: 0.4,
+  }),
+
+  // ═══════════════════════ ACTIVITIES · ROOKIE ═══════════════════════
+  // One ladder per activity type, so every way of moving has something to
+  // chase. Race badges gate on FINISHING, never on repetition within a month —
+  // a badge rewarding four marathons in four weeks would fight the caps in
+  // activities.ts and the health advice behind them.
+
+  B({
+    id: 'a-walk1', pillar: 'heart', name: 'First Loop',
+    flavour: 'One recorded walk. The whole thing starts here.',
+    requirement: 'Record 1 walk',
+    howTo: ['Session tab → Walk → Start.'],
+    icon: '🚶', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '15 Jan 2026', progress: 1, target: 1, unit: 'walk', heldByPct: 88,
+  }),
+  B({
+    id: 'a-yoga1', pillar: 'heart', name: 'First Mat',
+    flavour: 'Turns out breathing is a skill.',
+    requirement: 'Complete 1 yoga session',
+    howTo: ['Record a session and tag it Yoga. Needs heart rate to verify.'],
+    icon: '🧘', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '25 Jan 2026', progress: 1, target: 1, unit: 'session', heldByPct: 41,
+  }),
+  B({
+    id: 'a-zumba1', pillar: 'heart', name: 'Two Left Feet',
+    flavour: 'Nobody was watching. Probably.',
+    requirement: 'Complete 1 dance class',
+    howTo: ['Record a session and tag it Zumba or Dance.'],
+    icon: '💃', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'class', heldByPct: 33,
+  }),
+  B({
+    id: 'a-strength1', pillar: 'heart', name: 'First Rep',
+    flavour: 'You picked something heavy up and put it down again.',
+    requirement: 'Complete 1 strength session',
+    howTo: ['Record a session tagged Strength, with heart rate on.'],
+    icon: '🏋️', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'session', heldByPct: 38,
+  }),
+  B({
+    id: 'a-swim1', pillar: 'heart', name: 'First Length',
+    flavour: 'No steps, all effort. The watch understands.',
+    requirement: 'Complete 1 swim',
+    howTo: ['Record a swim on a water-resistant watch.'],
+    tip: 'Swimming logs zero steps and still scores — Heart Points follow effort, not stride count.',
+    icon: '🏊', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'swim', heldByPct: 29,
+  }),
+  B({
+    id: 'a-cycle1', pillar: 'heart', name: 'Two Wheels',
+    flavour: 'Same city, different speed.',
+    requirement: 'Record 1 ride',
+    howTo: ['Session tab → Cycle → Start. GPS verifies the distance.'],
+    icon: '🚴', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'ride', heldByPct: 35,
+  }),
+  B({
+    id: 'a-5k', pillar: 'heart', name: 'Five Alive',
+    flavour: 'The distance everyone remembers finishing first.',
+    requirement: 'Finish a 5K',
+    howTo: ['Cover 5km in one recorded session.'],
+    icon: '🏃', rarity: 'rookie', scope: 'individual',
+    earned: true, earnedOn: '8 Feb 2026', progress: 1, target: 1, unit: 'race', heldByPct: 52,
+  }),
+
+  // ═══════════════════════ ACTIVITIES · LADDERS ═══════════════════════
+
+  B({
+    id: 'a-yoga10', pillar: 'heart', name: 'Bendy',
+    flavour: 'Ten sessions in and you can reach your toes again.',
+    requirement: 'Complete 10 yoga sessions',
+    howTo: ['Record ten sessions tagged Yoga.'],
+    icon: '🧘', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 6, target: 10, unit: 'sessions', heldByPct: 19,
+  }),
+  B({
+    id: 'a-10k', pillar: 'heart', name: 'Ten K',
+    flavour: 'Ten kilometres. Your legs have opinions now.',
+    requirement: 'Finish a 10K',
+    howTo: ['Cover 10km in one recorded session.'],
+    icon: '🏃', rarity: 'regular', scope: 'individual',
+    earned: true, earnedOn: '15 Mar 2026', progress: 1, target: 1, unit: 'race', heldByPct: 28,
+  }),
+  B({
+    id: 'a-swim', pillar: 'heart', name: 'Amphibian',
+    flavour: 'Fifteen swims. Chlorine is a personality now.',
+    requirement: 'Complete 15 swims',
+    howTo: ['Record fifteen swim sessions.'],
+    icon: '🏊', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 3, target: 15, unit: 'swims', heldByPct: 11,
+  }),
+  B({
+    id: 'a-15k', pillar: 'heart', name: 'Fifteen',
+    flavour: 'The awkward distance nobody brags about. Respect.',
+    requirement: 'Finish a 15K',
+    howTo: ['Cover 15km in one recorded session.'],
+    icon: '🏃', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 12,
+  }),
+  B({
+    id: 'a-yoga50', pillar: 'heart', name: 'Still Water',
+    flavour: 'Fifty sessions. The calm is doing something.',
+    requirement: 'Complete 50 yoga sessions',
+    howTo: ['Record fifty sessions tagged Yoga.'],
+    icon: '🕉️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 6, target: 50, unit: 'sessions', heldByPct: 5,
+  }),
+  B({
+    id: 'a-zumba20', pillar: 'heart', name: 'Found The Beat',
+    flavour: 'Twenty classes. You are now the one at the front.',
+    requirement: 'Complete 20 dance classes',
+    howTo: ['Record twenty sessions tagged Zumba or Dance.'],
+    icon: '🕺', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 20, unit: 'classes', heldByPct: 7,
+  }),
+  B({
+    id: 'a-strength', pillar: 'heart', name: 'Iron Habit',
+    flavour: 'Twice a week, every week. Boring and effective.',
+    requirement: 'Complete 24 strength sessions',
+    howTo: ['Record 24 strength sessions — roughly twice a week for three months.'],
+    icon: '🏋️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 9, target: 24, unit: 'sessions', heldByPct: 8,
+  }),
+  B({
+    id: 'a-half', pillar: 'heart', name: 'Twenty One',
+    flavour: '21.1km. Half the glory, most of the training.',
+    requirement: 'Finish a half marathon',
+    howTo: ['Cover 21.1km in one recorded session or registered race.'],
+    icon: '🎽', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 6,
+  }),
+  B({
+    id: 'a-allround', pillar: 'heart', name: 'All-Rounder',
+    flavour: 'Yoga, dance, weights, water, road. Nothing skipped.',
+    requirement: 'Log 5 different activity types in one month',
+    howTo: ['Record five different activity types inside one calendar month.'],
+    icon: '🎯', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 3, target: 5, unit: 'types', heldByPct: 4,
+  }),
+  B({
+    id: 'a-marathon', pillar: 'heart', name: 'Forty Two',
+    flavour: 'You found out what is at the end of yourself.',
+    requirement: 'Finish a marathon',
+    howTo: ['Complete a full 42.2km marathon as a registered event.'],
+    tip: 'Register it as an event day so the overreach curve does not trim your points.',
+    icon: '🏅', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 2,
+  }),
+  B({
+    id: 'a-tri', pillar: 'heart', name: 'Three Disciplines',
+    flavour: 'Swim, ride, run. In that order, ideally.',
+    requirement: 'Finish a triathlon',
+    howTo: ['Complete a registered triathlon.'],
+    icon: '🏆', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 1,
+  }),
+  B({
+    id: 'a-ironman', pillar: 'heart', name: 'Ironman',
+    flavour: 'There is no flavour text adequate to this.',
+    requirement: 'Finish an Ironman',
+    howTo: ['Complete a registered full-distance Ironman.'],
+    icon: '⚡', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 0.3,
+  }),
+
+  // ═══════════════════════ COMMUNITY · ROOKIE ═══════════════════════
+  // Can only be earned with other people — this is the recruiting surface.
+
+  B({
+    id: 'c-hello', pillar: 'all', name: 'Hello, Neighbour',
+    flavour: 'Four people on your street also wake up at 6am.',
+    requirement: 'Join or create a clan',
+    howTo: [
+      'Open the Clan tab.',
+      'Enter a join code, scan a QR, or create your own.',
+    ],
+    tip: 'Clans are tied to a pincode — you can only join one in your own area.',
+    icon: '👋', rarity: 'rookie', scope: 'community',
+    earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 58,
+  }),
+  B({
+    id: 'c-firstclap', pillar: 'all', name: 'Standing Ovation',
+    flavour: 'You cheered somebody on. It mattered more than you think.',
+    requirement: 'Give your first kudos',
+    howTo: ['Tap the clap on any clanmate\'s day.'],
+    icon: '👏', rarity: 'rookie', scope: 'community',
+    earned: true, earnedOn: '17 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 52,
+  }),
+  B({
+    id: 'c-firstfriend', pillar: 'all', name: 'Familiar Face',
+    flavour: 'One person who will notice if you stop.',
+    requirement: 'Link your first friend',
+    howTo: ['Profile → Friends → send or accept a link.'],
+    tip: 'Friends are separate from your clan and never ranked against you.',
+    icon: '🫂', rarity: 'rookie', scope: 'community',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 47,
+  }),
+  B({
+    id: 'c-plusone', pillar: 'all', name: 'Plus One',
+    flavour: 'You brought somebody. The clan grew because of you.',
+    requirement: 'Invite one person who joins',
+    howTo: [
+      'Clan tab → Share invite.',
+      'They join using your code.',
+    ],
+    icon: '➕', rarity: 'rookie', scope: 'community',
+    earned: true, earnedOn: '24 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 34,
+  }),
+  B({
+    id: 'ca-park1', pillar: 'heart', name: 'Park Life',
+    flavour: 'Turns out walking is better with company.',
+    requirement: 'Join 1 clan park walk',
+    howTo: ['Check in at a clan park-walk event using the geofenced check-in.'],
+    icon: '🌳', rarity: 'rookie', scope: 'community',
+    earned: true, earnedOn: '1 Feb 2026', progress: 1, target: 1, unit: 'walk', heldByPct: 44,
+  }),
+
+  // ═══════════════════════ COMMUNITY · LADDERS ═══════════════════════
+
+  B({
+    id: 'c-together', pillar: 'heart', name: 'Better Together',
+    flavour: 'One session where somebody else was suffering next to you.',
+    requirement: 'Complete a co-workout',
+    howTo: ['Record a session that overlaps with a clanmate\'s, at the same time.'],
+    icon: '🤝', rarity: 'regular', scope: 'community',
+    earned: true, earnedOn: '3 Feb 2026', progress: 1, target: 1, unit: '', heldByPct: 26,
+  }),
+  B({
+    id: 'c-rsvp', pillar: 'all', name: 'On The List',
+    flavour: 'You showed up to a thing you said you would show up to.',
+    requirement: 'Check in at a clan event',
+    howTo: ['Attend a clan event and check in while inside the geofence.'],
+    icon: '📋', rarity: 'regular', scope: 'community',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 19,
+  }),
+  B({
+    id: 'c-recruiter', pillar: 'all', name: 'Recruiter',
+    flavour: 'Five people are here because of you.',
+    requirement: '5 successful invites',
+    howTo: ['Get five people to join using your invite code.'],
+    icon: '📣', rarity: 'regular', scope: 'community',
+    earned: false, progress: 2, target: 5, unit: 'invites', heldByPct: 14,
+  }),
+  B({
+    id: 'ca-ally', pillar: 'all', name: 'Good Neighbours',
+    flavour: 'Two clans, one park, no turf war.',
+    requirement: 'Attend an event open to nearby clans',
+    howTo: ['Check in at any event whose audience is set to Nearby.'],
+    icon: '🤝', rarity: 'regular', scope: 'community',
+    earned: false, progress: 0, target: 1, unit: 'event', heldByPct: 14,
+  }),
+  B({
+    id: 'ca-yogagroup', pillar: 'heart', name: 'Om Collective',
+    flavour: 'A clan that breathes together.',
+    requirement: 'Join 10 clan yoga sessions',
+    howTo: ['Check in at ten clan yoga events.'],
+    icon: '🧘', rarity: 'regular', scope: 'community',
+    earned: false, progress: 2, target: 10, unit: 'sessions', heldByPct: 13,
+  }),
+  B({
+    id: 'c-streak7', pillar: 'all', name: 'Chain Gang',
+    flavour: 'Your clan held its streak a full week.',
+    requirement: 'Clan streak of 7 days',
+    howTo: ['Keep 60% of your clan hitting goal, seven days running.'],
+    tip: 'The threshold is 60%, not everyone — one quiet member cannot sink it.',
+    icon: '⛓️', rarity: 'rare', scope: 'community',
+    earned: true, earnedOn: '20 Feb 2026', progress: 7, target: 7, unit: 'days', heldByPct: 8,
+  }),
+  B({
+    id: 'c-pack', pillar: 'heart', name: 'Pack Animal',
+    flavour: 'Ten sessions with your people. The dog would be proud.',
+    requirement: '10 co-workouts',
+    howTo: ['Complete ten sessions overlapping with clanmates.'],
+    icon: '🐺', rarity: 'rare', scope: 'community',
+    earned: false, progress: 6, target: 10, unit: 'sessions', heldByPct: 9,
+  }),
+  B({
+    id: 'c-host', pillar: 'all', name: 'The Organiser',
+    flavour: 'You created the event. Somebody has to.',
+    requirement: 'Host 3 clan events',
+    howTo: ['Create and run three clan events. Needs admin or owner.'],
+    icon: '📅', rarity: 'rare', scope: 'community',
+    earned: false, progress: 1, target: 3, unit: 'events', heldByPct: 6,
+  }),
+  B({
+    id: 'c-anchor', pillar: 'all', name: 'The Anchor',
+    flavour: 'You hit goal on 20 days your clan kept its streak.',
+    requirement: 'Contribute to 20 clan streak days',
+    howTo: ['Hit your own goal on twenty days that your clan also held its streak.'],
+    icon: '⚓', rarity: 'rare', scope: 'community',
+    earned: false, progress: 13, target: 20, unit: 'days', heldByPct: 5,
+  }),
+  B({
+    id: 'ca-park25', pillar: 'heart', name: 'Regular Fixture',
+    flavour: 'The others notice when you are not there.',
+    requirement: 'Join 25 clan park walks',
+    howTo: ['Check in at twenty-five clan park walks.'],
+    icon: '🌳', rarity: 'rare', scope: 'community',
+    earned: false, progress: 8, target: 25, unit: 'walks', heldByPct: 9,
+  }),
+  B({
+    id: 'ca-sunrise', pillar: 'heart', name: 'Sunrise Club',
+    flavour: 'Cubbon Park at 6am hits different.',
+    requirement: 'Join 10 clan events before 7am',
+    howTo: ['Check in at ten clan events that start before 7am.'],
+    icon: '🌅', rarity: 'rare', scope: 'community',
+    earned: false, progress: 4, target: 10, unit: 'events', heldByPct: 6,
+  }),
+  B({
+    id: 'c-fullclan', pillar: 'all', name: 'Full House Rules',
+    flavour: 'Fifty members. That is the cap, and you filled it.',
+    requirement: 'Be in a clan that reaches 50',
+    howTo: ['Belong to a clan that fills all fifty seats.'],
+    tip: 'Fifty is the hard cap — it keeps big clans from winning on size alone.',
+    icon: '🔵', rarity: 'rare', scope: 'community',
+    earned: false, progress: 38, target: 50, unit: 'members', heldByPct: 4,
+  }),
+  B({
+    id: 'c-streak30', pillar: 'all', name: 'Unbreakable',
+    flavour: 'Thirty days. Your clan became a machine.',
+    requirement: 'Clan streak of 30 days',
+    howTo: ['Hold the 60% clan streak for thirty consecutive days.'],
+    icon: '🛡️', rarity: 'epic', scope: 'community',
+    earned: false, progress: 23, target: 30, unit: 'days', heldByPct: 2,
+  }),
+  B({
+    id: 'c-champion', pillar: 'all', name: 'Clan Champions',
+    flavour: 'Your clan finished first. Everyone ate.',
+    requirement: 'Win a monthly clan title',
+    howTo: ['Top the clan leaderboard at the end of a month.'],
+    icon: '🥇', rarity: 'epic', scope: 'community',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 1,
+  }),
+  B({
+    id: 'c-founder', pillar: 'all', name: 'Founding Member',
+    flavour: 'You built a clan that filled every seat.',
+    requirement: 'Create a clan that hits 50 members',
+    howTo: ['Create a clan and grow it to the fifty-member cap.'],
+    icon: '🏗️', rarity: 'epic', scope: 'community',
+    earned: false, progress: 22, target: 50, unit: 'members', heldByPct: 1.2,
+  }),
+  B({
+    id: 'ca-relay', pillar: 'heart', name: 'Relay Team',
+    flavour: 'Five of you, one race, matching shirts optional.',
+    requirement: '5 clanmates finish the same race',
+    howTo: ['Get five clan members to finish the same registered race.'],
+    icon: '🏁', rarity: 'epic', scope: 'community',
+    earned: false, progress: 2, target: 5, unit: 'members', heldByPct: 3,
+  }),
+  B({
+    id: 'c-marathonday', pillar: 'heart', name: 'Mass Start',
+    flavour: 'Twenty people, one start line, one morning.',
+    requirement: '20+ check-ins at one event',
+    howTo: ['Host or attend a clan event with twenty or more check-ins.'],
+    icon: '🏁', rarity: 'epic', scope: 'community',
+    earned: false, progress: 9, target: 20, unit: 'people', heldByPct: 0.9,
+  }),
+  B({
+    id: 'c-streak100', pillar: 'all', name: 'Dynasty',
+    flavour: 'One hundred days. Your clan is now a local institution.',
+    requirement: 'Clan streak of 100 days',
+    howTo: ['Hold the clan streak for one hundred consecutive days.'],
+    icon: '🏛️', rarity: 'mythic', scope: 'community',
+    earned: false, progress: 23, target: 100, unit: 'days', heldByPct: 0.2,
+  }),
+  B({
+    id: 'c-citywide', pillar: 'all', name: 'City Wide',
+    flavour: 'Your clan topped the whole city. All four zones.',
+    requirement: 'Rank #1 clan in Bengaluru',
+    howTo: ['Finish a month as the top clan across every zone.'],
+    icon: '🌃', rarity: 'mythic', scope: 'community',
+    earned: false, progress: 0, target: 1, unit: '', heldByPct: 0.05,
+  }),
+];
+
+export const RARITY_ORDER: BadgeRarity[] = ['rookie', 'regular', 'rare', 'epic', 'mythic'];
+
+export function badgesFor(scope: BadgeScope, rarity: BadgeRarity, pillar?: BadgePillar) {
+  return BADGES.filter(
+    (b) =>
+      b.scope === scope &&
+      b.rarity === rarity &&
+      (!pillar || b.pillar === pillar || b.pillar === 'all')
+  );
+}
+
+export function badgeById(id: string): Badge | undefined {
+  return BADGES.find((b) => b.id === id);
+}
+
+export function pillarStats(pillar: BadgePillar) {
+  const list = BADGES.filter((b) => b.pillar === pillar);
+  return { earned: list.filter((b) => b.earned).length, total: list.length };
+}
+
+export function scopeStats(scope: BadgeScope) {
+  const list = BADGES.filter((b) => b.scope === scope);
+  return { earned: list.filter((b) => b.earned).length, total: list.length };
+}
+
+export function rarityStats(rarity: BadgeRarity) {
+  const list = BADGES.filter((b) => b.rarity === rarity);
+  return { earned: list.filter((b) => b.earned).length, total: list.length };
+}
+
+/**
+ * Bonus Health Points for earning a badge, by rarity.
+ *
+ * ── WHY THESE NUMBERS ARE SMALL ───────────────────────────────────────────
+ * A perfect day is 100 HP, and the tier ladder runs to 24,000 HP a year. Badge
+ * bonuses have to be felt without becoming a second way to climb: if collecting
+ * out-earned showing up, the app would be rewarding completionism rather than
+ * health, and someone could grind badges instead of moving.
+ *
+ * So a Rookie badge is worth about a fifth of a good day and a Mythic one about
+ * two and a half good days. Clearing the entire 95-badge set is worth roughly
+ * 2,300 HP — a real boost, less than a tenth of the way to Mythic tier, and
+ * only ever ONCE. Badges are recognition that happens to pay, not an income.
+ * ──────────────────────────────────────────────────────────────────────────
+ */
+export const BADGE_BONUS_HP: Record<BadgeRarity, number> = {
+  rookie: 10,
+  regular: 20,
+  rare: 40,
+  epic: 80,
+  mythic: 160,
+};
+
+export function badgeBonusHp(badge: Badge): number {
+  return BADGE_BONUS_HP[badge.rarity];
+}
+
+/** Bonus HP already banked from earned badges. One-time each, never repeats. */
+export const EARNED_BADGE_HP = BADGES.filter((b) => b.earned).reduce(
+  (sum, b) => sum + badgeBonusHp(b),
+  0
+);
+
+/** Total on the table if every badge were earned — the size of the prize. */
+export const TOTAL_BADGE_HP = BADGES.reduce((sum, b) => sum + badgeBonusHp(b), 0);
+
+/**
+ * The badges closest to completion — what to actually nudge someone toward.
+ *
+ * Only counts badges already STARTED. A 0%-progress Mythic badge is technically
+ * "next" by some orderings but is useless as a suggestion; the point of this
+ * list is "you are nearly there", which is only true if you have begun.
+ */
+export function nextBadges(limit = 3): Badge[] {
+  return BADGES.filter((b) => !b.earned && b.progress > 0)
+    .sort((a, b) => b.progress / b.target - a.progress / a.target)
+    .slice(0, limit);
+}
+
+export const BADGE_STATS = {
+  earned: BADGES.filter((b) => b.earned).length,
+  total: BADGES.length,
+  /** Closest to completion — the one worth nudging someone toward. */
+  next: BADGES.filter((b) => !b.earned).sort(
+    (a, b) => b.progress / b.target - a.progress / a.target
+  )[0],
+};

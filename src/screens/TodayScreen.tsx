@@ -1,0 +1,665 @@
+import { useState, useMemo } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { useNavigation } from '@react-navigation/native';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { Avatar, Card, ProgressRing, ScreenContainer } from '../components/ui';
+import { Collapsible } from '../components/Collapsible';
+import { ChartScale, InteractiveChart } from '../components/InteractiveChart';
+import { radii, spacing, typography, words } from '../theme/theme';
+import { Palette } from '../theme/palettes';
+import { useTheme } from '../theme/ThemeContext';
+import { useApp } from '../context/AppContext';
+import {
+  ACTIVE_DAYS_THIS_MONTH,
+  ALL_CLANS,
+  MEALS,
+  MEAL_DAILY_CAP,
+  MEAL_POINTS,
+  MEAL_TOTALS,
+  MOCK_TODAY,
+  MONTH_HP,
+  MOVEMENT_TOTALS,
+  MY_CLAN_GLOBAL_RANK,
+  MY_CLAN_MEMBERS,
+  MY_COMMUNITY,
+  MY_TIER,
+  SLEEP,
+  SLEEP_CHART,
+  STEP_CHART,
+  STREAK,
+  TODAY_STEPS,
+  buildScore,
+  fmtSleep,
+  todayPointsByPillar,
+} from '../data/mockData';
+import { MealCard } from '../components/MealCard';
+import { BADGE_STATS, RARITY, badgeBonusHp, nextBadges } from '../data/badges';
+import { LevelBackdrop, LevelHeader } from '../components/LevelHeader';
+import { daysUntilMonthReset } from '../data/tiers';
+import { dailyTargetFor, ageFromBirthYear } from '../data/ageTargets';
+import { rankedMembers } from '../data/community';
+import { HEALTH, POINTS } from '../data/points';
+import { multiplierFor } from '../data/multiplier';
+import { currentWeather } from '../data/weather';
+import { displayName } from '../data/identity';
+import { FRIEND_LINKS, MY_TIME_ZONE } from '../data/mockData';
+import { localClock, readFriendDay, sortLinks } from '../data/friends';
+import { MainTabParamList } from '../navigation/types';
+
+
+/** Matches Collapsible's 220ms so sibling slides stay in step with it. */
+const LAYOUT = LinearTransition.duration(220);
+
+/** Colour follows the clock; layout and type stay static. */
+function useStyles() {
+  const c = useTheme();
+  return useMemo(() => makeStyles(c), [c]);
+}
+
+export default function TodayScreen() {
+  const c = useTheme();
+  const styles = useStyles();
+  const { profile } = useApp();
+  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+  const goal = profile?.dailyGoal ?? 8000;
+
+  const [stepScale, setStepScale] = useState<ChartScale>('day');
+  const [sleepScale, setSleepScale] = useState<ChartScale>('week');
+
+  const score = buildScore();
+  // One multiplier, weighted toward streak over scattered active days.
+  const mult = multiplierFor(ACTIVE_DAYS_THIS_MONTH, STREAK.current);
+
+  // Points earned today, per pillar — the headline figure on each ring.
+  // The raw metric (steps, meals, hours slept) sits underneath as context.
+  const pts = todayPointsByPillar();
+  const todayMeals = MEALS.filter((m) => m.loggedAt.startsWith(MOCK_TODAY));
+
+  // The ideal day for this person's age and build — the target the hero counts toward.
+  const target = dailyTargetFor(
+    profile?.birthYear ? ageFromBirthYear(profile.birthYear) : 30,
+    profile?.heightCm,
+    profile?.weightKg
+  );
+
+  const clanRanked = rankedMembers(MY_CLAN_MEMBERS);
+  const meInClan = clanRanked.find((m) => m.id === 'self');
+  const myRankInClan = meInClan?.rank ?? 0;
+  const myShareOfClan = meInClan?.sharePct ?? 0;
+
+  // The two or three within reach — see the 'Almost there' section below.
+  const NEXT_BADGES = nextBadges(3);
+  const weather = currentWeather();
+
+  const now = new Date();
+  const friends = sortLinks(FRIEND_LINKS).filter((l) => l.state === 'linked');
+
+  const pillars = [
+    {
+      key: 'heart',
+      word: POINTS.heart.short,
+      icon: POINTS.heart.icon,
+      color: POINTS.heart.color,
+      progress: TODAY_STEPS / goal,
+      points: pts.heart,
+      detail: (TODAY_STEPS / 1000).toFixed(1) + 'k steps',
+    },
+    {
+      key: 'soul',
+      word: POINTS.soul.short,
+      icon: POINTS.soul.icon,
+      color: POINTS.soul.color,
+      progress: MEAL_TOTALS.todayCount / MEAL_DAILY_CAP,
+      points: pts.soul,
+      detail: `${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP} meals`,
+    },
+    {
+      key: 'mind',
+      word: POINTS.mind.short,
+      icon: POINTS.mind.icon,
+      color: POINTS.mind.color,
+      progress: SLEEP.lastNight.totalMinutes / SLEEP.targetMinutes,
+      points: pts.mind,
+      detail: fmtSleep(SLEEP.lastNight.totalMinutes).replace(' ', '') + ' slept',
+    },
+  ];
+
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
+
+  return (
+    <ScreenContainer backdrop={<LevelBackdrop />}>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.greeting}>
+            {greeting}, {displayName(profile)}
+          </Text>
+          <Text style={styles.sub}>{profile?.areaName}</Text>
+        </View>
+        {/* Weather, not the streak. At 7am "is it worth going out now" is the
+            useful thing to say; a streak counter there just nags. */}
+        <View
+          style={[
+            styles.weatherChip,
+            { borderColor: (weather.goodToGo ? c.electric : c.accent) + '66' },
+          ]}
+        >
+          <Text style={styles.weatherIcon}>{weather.icon}</Text>
+          <Text style={styles.weatherTemp}>{weather.tempC}°</Text>
+        </View>
+      </View>
+
+      <Text style={styles.weatherAdvice}>{weather.advice}</Text>
+
+      <View style={{ marginBottom: spacing.md }}>
+        <LevelHeader />
+      </View>
+
+      {/* Hero: one headline number, three rings. Nothing else. */}
+      <Card style={styles.hero}>
+        <Text style={styles.pulseLabel}>{HEALTH.icon} HEALTH POINTS TODAY</Text>
+        <Text style={styles.pulseValue}>
+          {score.total}
+          <Text style={styles.pulseTarget}> / {target.idealHealthPoints}</Text>
+        </Text>
+        <Text style={styles.pulseSub}>
+          {Math.max(0, target.idealHealthPoints - score.total)} to a full day
+        </Text>
+        <View style={[styles.tierChip, { borderColor: MY_TIER.color, backgroundColor: MY_TIER.color + '22' }]}>
+          <Text style={styles.tierChipIcon}>{MY_TIER.icon}</Text>
+          <Text style={[styles.tierChipName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
+        </View>
+        <View style={styles.pulseBar}>
+          {score.pillars.map((p) => (
+            <View
+              key={p.key}
+              style={{
+                width: `${p.weight * 100}%`,
+                height: '100%',
+                backgroundColor: p.color,
+                opacity: 0.2 + (p.normalised / 100) * 0.8,
+              }}
+            />
+          ))}
+        </View>
+
+        <View style={styles.ringRow}>
+          {pillars.map((p) => (
+            <View key={p.key} style={styles.ringCol}>
+              <ProgressRing progress={p.progress} size={84} strokeWidth={8} color={p.color}>
+                <Text style={styles.ringIcon}>{p.icon}</Text>
+              </ProgressRing>
+              <Text style={[styles.ringWord, { color: p.color }]}>{p.word}</Text>
+              <Text style={styles.ringValue}>
+                {p.points} <Text style={styles.ringUnit}>pts</Text>
+              </Text>
+              <Text style={styles.ringDetail}>{p.detail}</Text>
+            </View>
+          ))}
+        </View>
+      </Card>
+
+      {/* Everything below is collapsed by default. */}
+      <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+        <Collapsible
+          icon={POINTS.heart.icon}
+          title={POINTS.heart.name}
+          value={TODAY_STEPS.toLocaleString()}
+          accent={POINTS.heart.color}
+        >
+          <InteractiveChart
+            data={STEP_CHART}
+            scale={stepScale}
+            onScaleChange={setStepScale}
+            color={POINTS.heart.color}
+            accentColor={c.hype}
+            unit="steps"
+          />
+          <View style={styles.splitRow}>
+            <Split label="everyday" value={MOVEMENT_TOTALS.incidental.toLocaleString()} />
+            <Split
+              label={words.sweat.toLowerCase()}
+              value={MOVEMENT_TOTALS.session.toLocaleString()}
+              color={c.sweat}
+            />
+            <Split label="active min" value={String(MOVEMENT_TOTALS.activeMinutes)} />
+          </View>
+        </Collapsible>
+
+        <Collapsible
+          icon={POINTS.mind.icon}
+          title={POINTS.mind.name}
+          value={`${SLEEP.consistencyScore}`}
+          accent={POINTS.mind.color}
+        >
+          <InteractiveChart
+            data={SLEEP_CHART}
+            scale={sleepScale}
+            onScaleChange={setSleepScale}
+            color={POINTS.mind.color}
+            unit="min"
+          />
+          <Text style={styles.note}>
+            Scored on going to bed at a similar time — never on how long you slept. A short
+            night never costs you anything.
+          </Text>
+        </Collapsible>
+
+        <Collapsible
+          icon={POINTS.soul.icon}
+          title={POINTS.soul.name}
+          value={`${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP}`}
+          accent={POINTS.soul.color}
+        >
+          {todayMeals.length > 0 ? (
+            <View style={{ gap: spacing.sm }}>
+              {todayMeals.map((m) => (
+                <MealCard key={m.id} meal={m} />
+              ))}
+            </View>
+          ) : (
+            <Text style={styles.note}>
+              No meals logged yet today. Photograph a meal in the app to earn{' '}
+              {POINTS.soul.name}.
+            </Text>
+          )}
+          <Text style={styles.note}>
+            {MEAL_POINTS} points a meal, up to {MEAL_DAILY_CAP} a day. Kept deliberately small —
+            a photo can't be verified as strictly as a workout, so it's a nudge rather than a
+            way to climb. Logging a meal can only ever add points.
+          </Text>
+        </Collapsible>
+
+        <Collapsible
+          icon="🔥"
+          title="Streak bonus"
+          value={`${mult.value.toFixed(1)}×`}
+          accent={c.sweat}
+        >
+          <View style={styles.weekRow}>
+            {STREAK.last7Days.map((d, i) => (
+              <View key={d.date} style={styles.dayCol}>
+                <View
+                  style={[
+                    styles.dayDot,
+                    d.isRestDay
+                      ? styles.dayRest
+                      : d.hitGoal
+                      ? { backgroundColor: c.move }
+                      : { backgroundColor: c.neutral },
+                    i === STREAK.last7Days.length - 1 && styles.dayToday,
+                  ]}
+                >
+                  <Text style={styles.dayIcon}>{d.isRestDay ? '💤' : d.hitGoal ? '✓' : ''}</Text>
+                </View>
+                <Text style={styles.dayLabel}>{d.date}</Text>
+              </View>
+            ))}
+          </View>
+          <View style={styles.multRow}>
+            <MultPart
+              label="Streak"
+              value={`${mult.streakDays} days`}
+              bonus={mult.streakBonus}
+              color={c.sweat}
+            />
+            <MultPart
+              label="Active days"
+              value={`${mult.activeDays} this month`}
+              bonus={mult.activeBonus}
+              color={c.electric}
+            />
+          </View>
+        </Collapsible>
+
+        <Collapsible
+          icon="🏆"
+          title="Rank"
+          value={`#${MY_CLAN_GLOBAL_RANK}`}
+          accent={c.gold}
+        >
+          <View style={styles.rankRow}>
+            <View style={styles.rankBox}>
+              <Text style={styles.rankBig}>#{MY_CLAN_GLOBAL_RANK}</Text>
+              <Text style={styles.rankLabel}>{MY_COMMUNITY.name}</Text>
+              <Text style={styles.rankSub}>of {ALL_CLANS.length} clans in the city</Text>
+            </View>
+            <View style={styles.rankBox}>
+              <Text style={[styles.rankBig, { color: c.move }]}>#{myRankInClan}</Text>
+              <Text style={styles.rankLabel}>Within your clan</Text>
+              <Text style={styles.rankSub}>
+                of {MY_CLAN_MEMBERS.length} · {myShareOfClan}% of clan points
+              </Text>
+            </View>
+          </View>
+        </Collapsible>
+
+        {/* Badges you're CLOSE to, not badges you already have.
+            This used to render every earned badge as a chip — 29 of them, with
+            no progress bars, in a screen that is supposed to answer "what
+            should I do today". A wall of things already finished is a trophy
+            cabinet; the useful thing here is the two or three within reach.
+            The full case lives on Profile → Badges. */}
+        <Collapsible
+          icon="🎖️"
+          title="Almost there"
+          value={`${BADGE_STATS.earned}/${BADGE_STATS.total}`}
+          accent={c.hype}
+        >
+          <View style={{ gap: spacing.md }}>
+            {NEXT_BADGES.map((b) => {
+              const pct = Math.min(1, b.progress / b.target);
+              return (
+                <TouchableOpacity
+                  key={b.id}
+                  style={styles.nextBadgeRow}
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    navigation.navigate('ProfileStack', {
+                      screen: 'BadgeDetail',
+                      params: { badgeId: b.id },
+                    })
+                  }
+                >
+                  <Text style={styles.nextBadgeIcon}>{b.icon}</Text>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.nextBadgeTop}>
+                      <Text style={styles.nextBadgeName} numberOfLines={1}>
+                        {b.name}
+                      </Text>
+                      <Text style={styles.nextBadgeBonus}>+{badgeBonusHp(b)} HP</Text>
+                    </View>
+                    <View style={styles.nextBadgeTrack}>
+                      <View
+                        style={[
+                          styles.nextBadgeFill,
+                          { width: `${Math.max(3, pct * 100)}%`, backgroundColor: RARITY[b.rarity].color },
+                        ]}
+                      />
+                    </View>
+                    <Text style={styles.nextBadgeSub}>
+                      {(b.target - b.progress).toLocaleString()} {b.unit || 'to go'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </Collapsible>
+      </View>
+
+      {/* Friends & family. A strip, not a board — no ranks, no positions, and
+          ordering is never numbered. Each avatar carries the friend's own local
+          clock, because "18 HP" means something different at 7am than at 10pm
+          and the reader will otherwise assume the worse one. */}
+      {/* `layout` so this slides when a Collapsible above it expands.
+          LayoutAnimation used to move every sibling for free; Reanimated is
+          opt-in, so without this it hard-jumps. */}
+      {friends.length > 0 && (
+        <Animated.View layout={LAYOUT}>
+        <TouchableOpacity
+          style={styles.friendStrip}
+          activeOpacity={0.7}
+          onPress={() => navigation.navigate('ProfileStack', { screen: 'Friends' })}
+        >
+          <View style={styles.friendStripHead}>
+            <Text style={styles.friendStripTitle}>Friends & family</Text>
+            <Text style={styles.friendStripMore}>See all ›</Text>
+          </View>
+          <View style={styles.friendRow}>
+            {friends.slice(0, 5).map((f) => {
+              const day = readFriendDay(f, MY_TIME_ZONE, now);
+              return (
+                <View key={f.id} style={styles.friendCol}>
+                  <Avatar emoji={f.avatar} size={38} />
+                  <Text style={styles.friendName} numberOfLines={1}>
+                    {f.nickname}
+                  </Text>
+                  <Text style={styles.friendHp}>{f.today.total}</Text>
+                  <Text style={styles.friendClock} numberOfLines={1}>
+                    {localClock(f.timeZone, now)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.friendPip,
+                      {
+                        backgroundColor:
+                          day.pace === 'done'
+                            ? c.primary
+                            : day.pace === 'behind'
+                            ? c.neutral
+                            : c.accent,
+                      },
+                    ]}
+                  />
+                </View>
+              );
+            })}
+          </View>
+        </TouchableOpacity>
+        </Animated.View>
+      )}
+
+      <Text style={styles.footer}>
+        {HEALTH.icon} {MONTH_HP.toLocaleString()} Health Points this month · resets in {daysUntilMonthReset()} days
+      </Text>
+    </ScreenContainer>
+  );
+}
+
+function MultPart({
+  label,
+  value,
+  bonus,
+  color,
+}: {
+  label: string;
+  value: string;
+  bonus: number;
+  color: string;
+}) {
+  const styles = useStyles();
+  return (
+    <View style={styles.multCol}>
+      <Text style={[styles.multBonus, { color }]}>+{bonus.toFixed(2)}×</Text>
+      <Text style={styles.multLabel}>{label}</Text>
+      <Text style={styles.multValue}>{value}</Text>
+    </View>
+  );
+}
+
+function Split({ label, value, color: colorProp }: { label: string; value: string; color?: string }) {
+  const c = useTheme();
+  const styles = useStyles();
+  const color = colorProp ?? c.text;
+  return (
+    <View style={styles.splitCol}>
+      <Text style={[styles.splitValue, { color }]}>{value}</Text>
+      <Text style={styles.splitLabel}>{label}</Text>
+    </View>
+  );
+}
+
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
+  greeting: { ...typography.h2, color: colors.text },
+  sub: { ...typography.caption, color: colors.textDim, marginTop: 2 },
+  weatherChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  weatherIcon: { fontSize: 16 },
+  weatherTemp: { ...typography.captionBold, color: colors.text },
+  weatherAdvice: { ...typography.caption, color: colors.textDim, marginBottom: spacing.md },
+  heatChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.sweat + '1F',
+    borderWidth: 1,
+    borderColor: colors.sweat + '66',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radii.pill,
+  },
+  heatEmoji: { fontSize: 14 },
+  heatValue: { ...typography.captionBold, color: colors.sweat },
+
+  hero: {
+    alignItems: 'center',
+    paddingVertical: spacing.xl,
+    borderColor: MY_TIER.color + '44',
+    backgroundColor: colors.surface + 'DD',
+  },
+  pulseLabel: { ...typography.label, color: colors.textFaint },
+  pulseValue: { ...typography.display, fontSize: 60, color: colors.text, marginTop: 2 },
+  pulseTarget: { ...typography.h3, color: colors.textFaint },
+  pulseSub: { ...typography.caption, color: colors.textDim },
+  tierChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: radii.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 4,
+    marginTop: spacing.sm,
+  },
+  tierChipIcon: { fontSize: 14 },
+  tierChipName: { ...typography.captionBold },
+  rankRow: { flexDirection: 'row', gap: spacing.sm },
+  rankBox: {
+    flex: 1,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    alignItems: 'center',
+  },
+  rankBig: { ...typography.h2, color: colors.gold },
+  rankLabel: { ...typography.captionBold, color: colors.text, marginTop: 2, textAlign: 'center' },
+  rankSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2, textAlign: 'center' },
+  nextBadgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  nextBadgeIcon: { fontSize: 26 },
+  nextBadgeTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  nextBadgeName: { ...typography.bodyBold, color: colors.text, flex: 1 },
+  nextBadgeBonus: { ...typography.tiny, color: colors.health },
+  nextBadgeTrack: {
+    height: 5, borderRadius: radii.pill, backgroundColor: colors.neutral,
+    overflow: 'hidden', marginTop: 5,
+  },
+  nextBadgeFill: { height: '100%', borderRadius: radii.pill },
+  nextBadgeSub: { ...typography.tiny, color: colors.textFaint, marginTop: 3 },
+  badgeWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  badgeChip: {
+    width: 76,
+    alignItems: 'center',
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingVertical: spacing.sm,
+  },
+  badgeIcon: { fontSize: 22 },
+  badgeName: { ...typography.tiny, color: colors.textDim, textAlign: 'center', marginTop: 2 },
+  pulseBar: {
+    flexDirection: 'row',
+    height: 6,
+    width: '70%',
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.neutral,
+    marginTop: spacing.md,
+  },
+  ringRow: { flexDirection: 'row', width: '100%', marginTop: spacing.xl },
+  ringCol: { flex: 1, alignItems: 'center' },
+  ringIcon: { fontSize: 22 },
+  ringWord: { ...typography.label, marginTop: spacing.sm },
+  ringValue: { ...typography.bodyBold, color: colors.text, marginTop: 3 },
+  ringUnit: { ...typography.tiny, color: colors.textFaint },
+  ringDetail: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
+
+  multRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.sm },
+  multCol: {
+    flex: 1,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    alignItems: 'center',
+  },
+  multBonus: { ...typography.h3 },
+  multLabel: { ...typography.captionBold, color: colors.text, marginTop: 2 },
+  multValue: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
+  splitRow: { flexDirection: 'row', marginTop: spacing.lg },
+  splitCol: { flex: 1, alignItems: 'center' },
+  splitValue: { ...typography.h3 },
+  splitLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+
+  note: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md },
+
+  weekRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  dayCol: { alignItems: 'center', gap: spacing.xs },
+  dayDot: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayRest: { backgroundColor: colors.surfaceHigh, borderWidth: 1, borderColor: colors.border },
+  dayToday: { borderWidth: 2, borderColor: colors.text },
+  dayIcon: { fontSize: 13, color: colors.bg, fontWeight: '900' },
+  dayLabel: { ...typography.tiny, color: colors.textFaint },
+
+  rivalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  rivalText: { ...typography.caption, color: colors.textDim, flex: 1 },
+
+  badgeReq: { ...typography.caption, color: colors.textDim },
+
+  friendStrip: {
+    marginTop: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  friendStripHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  friendStripTitle: { ...typography.bodyBold, color: colors.text },
+  friendStripMore: { ...typography.tiny, color: colors.textFaint, fontWeight: '400' },
+  friendRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  friendCol: { flex: 1, alignItems: 'center', gap: 2 },
+  friendName: {
+    ...typography.tiny,
+    color: colors.textDim,
+    marginTop: 4,
+    fontWeight: '400',
+    maxWidth: 60,
+  },
+  friendHp: { ...typography.captionBold, color: colors.health },
+  friendClock: { ...typography.tiny, color: colors.textFaint, fontWeight: '400', fontSize: 9 },
+  friendPip: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
+
+  footer: {
+    ...typography.tiny,
+    color: colors.textFaint,
+    textAlign: 'center',
+    marginTop: spacing.xl,
+  },
+});

@@ -1,0 +1,111 @@
+/**
+ * The three point types, and their total.
+ *
+ * Naming matters here: "sleep consistency score" is a spreadsheet column,
+ * "Mind Points" is something a person will actually say out loud. Each has one
+ * universally-readable icon so the app can be understood without reading — a
+ * heart, a leaf, a brain, a bolt read the same in any language.
+ */
+
+export type PointKind = 'heart' | 'soul' | 'mind';
+
+export interface PointMeta {
+  key: PointKind;
+  name: string;
+  short: string;
+  icon: string;
+  color: string;
+  /** What earns them, in plain language. */
+  earnedBy: string;
+  weightPct: number;
+}
+
+export const POINTS: Record<PointKind, PointMeta> = {
+  heart: {
+    key: 'heart',
+    name: 'Heart Points',
+    short: 'HEART',
+    icon: '❤️',
+    color: '#FF3D71',
+    earnedBy: 'Workouts and everyday movement',
+    weightPct: 70,
+  },
+  soul: {
+    key: 'soul',
+    name: 'Soul Points',
+    short: 'SOUL',
+    icon: '🌿',
+    color: '#4ADE80',
+    earnedBy: 'Meals logged with an in-app photo',
+    weightPct: 10,
+  },
+  mind: {
+    key: 'mind',
+    name: 'Mind Points',
+    short: 'MIND',
+    icon: '🧠',
+    color: '#9B7CFF',
+    earnedBy: 'Going to bed at a consistent time',
+    weightPct: 20,
+  },
+};
+
+export const POINT_ORDER: PointKind[] = ['heart', 'mind', 'soul'];
+
+/**
+ * The one number. Health Points = Heart + Mind + Soul, and nothing else in the
+ * app is a separate currency.
+ *
+ * There used to be a second currency (XP) that accumulated annually alongside
+ * points that reset monthly. Two numbers on screen meant nobody could say what
+ * their score actually was. Now there is one number earned, shown two ways:
+ *
+ *   - This month's total  → competes on the leaderboard, resets on the 1st so
+ *                           the board stays winnable for people who join late.
+ *   - This year's total   → drives your tier (Rookie/Regular/Rare/Epic/Mythic),
+ *                           resets 1 January.
+ *   - Lifetime total      → kept forever in the device ledger, only goes up.
+ *
+ * Same points feed both. Earning is one thing; the reset only ever affects
+ * which slice of your history the leaderboard is looking at.
+ */
+export const HEALTH = {
+  name: 'Health Points',
+  short: 'HEALTH',
+  abbrev: 'HP',
+  icon: '⚡',
+  color: '#FFC93D',
+} as const;
+
+export interface HealthBreakdown {
+  heart: number;
+  soul: number;
+  mind: number;
+  total: number;
+}
+
+export function health(heart: number, soul: number, mind: number): HealthBreakdown {
+  return { heart, soul, mind, total: heart + soul + mind };
+}
+
+/**
+ * Clan Health Points — the sum of every member's Health Points.
+ * Clans are capped at 50 members, so a big clan would always beat a small one
+ * on a raw sum. `perMember` is what the leaderboard should rank on; `total` is
+ * the headline the clan celebrates.
+ */
+export interface CommunityHealth {
+  total: number;
+  memberCount: number;
+  perMember: number;
+}
+
+export function communityHealth(memberTotals: number[]): CommunityHealth {
+  const total = memberTotals.reduce((s, n) => s + n, 0);
+  const memberCount = memberTotals.length;
+  return {
+    total,
+    memberCount,
+    perMember: memberCount ? Math.round(total / memberCount) : 0,
+  };
+}

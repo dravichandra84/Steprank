@@ -1,0 +1,1512 @@
+import {
+  CoWorkoutCheck,
+  DayMovement,
+  DistanceCheck,
+  Friend,
+  FitnessVitals,
+  GeoPoint,
+  MealPost,
+  Pillar,
+  SessionType,
+  SleepSummary,
+  MonthHistoryEntry,
+  StreakInfo,
+  AgeBand,
+  UserProfile,
+  VerifiedEntry,
+  WorkoutSession,
+  Zone,
+} from '../types';
+import { HealthBreakdown, POINTS, health } from './points';
+import { FriendLink } from './friends';
+import { ageBandFor, ageFromBirthYear, dailyTargetFor } from './ageTargets';
+import {
+  MEAL_DAILY_CAP,
+  MEAL_POINTS,
+  PERFECT_DAY,
+  PILLAR_BUDGET,
+  scoreDay,
+  scoreMonth,
+} from './scoring';
+import { TierKey, nextTier, tierFor, tierProgress } from './tiers';
+import { Community, CommunityMember } from './community';
+
+// Deterministic PRNG so mock data is stable across reloads within a run.
+function mulberry32(seed: number) {
+  let a = seed;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(42);
+
+const AVATARS = ['🏃', '🚶', '🧗', '🚴', '🏋️', '🤸', '🥾', '🏃‍♀️', '🚶‍♀️', '🧘', '🏃‍♂️', '🚶‍♂️'];
+
+/** Public handles. Real names never reach a leaderboard — see data/identity.ts. */
+const NAMES = [
+  'SouthPaw', 'DawnRunner', 'IronLotus', 'StepWolf', 'QuietMile', 'PaceMaker',
+  'MorningOwl', 'TrailFox', 'SteadyRoot', 'NightHawk', 'SunSalute', 'LoopKing',
+  'CalmStorm', 'FleetFoot', 'GreenLane', 'SwiftPine', 'EarlyBird', 'RiverBend',
+  'StoneStep', 'BoltRanger', 'MistWalker', 'SharpTurn', 'GoldenHour', 'LongShadow',
+  'BrightAsh', 'DustDevil', 'SilentGear', 'HighTide', 'RedKite', 'SlowBurn',
+  'ClearSky', 'NorthPeak', 'WildFern', 'DeepBlue', 'FirstLight', 'LastLap',
+  'SoftThunder', 'OpenRoad', 'CoolBreeze', 'TallGrass', 'BlueHeron', 'SunDial',
+  'FarCry', 'RapidFire', 'LowGear', 'SaltFlat', 'DarkHorse', 'FreeWheel',
+  'WarmUp', 'CoolDown',
+];
+
+export const CURRENT_USER: UserProfile = {
+  name: 'You',
+  nickname: 'SouthPaw',
+  avatar: '🏃',
+  pincode: '560034',
+  areaName: 'Koramangala, Bengaluru',
+  zone: 'south',
+  dailyGoal: 8000,
+  notificationsEnabled: false,
+  birthYear: 1992, // 34 → 'midlife' band
+  heightCm: 172,
+  weightKg: 71,
+  weightLog: [
+    { date: '2026-03-01', kg: 76.4 },
+    { date: '2026-04-01', kg: 75.1 },
+    { date: '2026-05-01', kg: 74.2 },
+    { date: '2026-06-01', kg: 73.0 },
+    { date: '2026-07-01', kg: 72.1 },
+    { date: '2026-08-01', kg: 71.0 },
+  ],
+};
+
+// --- Cardio fitness (read from the watch, never typed by the user) ---
+export const VITALS: FitnessVitals = {
+  vo2Max: 42.3,
+  vo2MaxUpdatedAt: '2026-08-11',
+  restingHeartRate: 58,
+  source: 'Apple Watch',
+};
+
+/** Rough VO2 max bands for context. Real bands vary by age and sex. */
+export function vo2Band(v: number): { label: string; color: string } {
+  if (v >= 50) return { label: 'Excellent', color: '#5CE1A0' };
+  if (v >= 43) return { label: 'Good', color: '#8BD98B' };
+  if (v >= 35) return { label: 'Above average', color: '#F5C542' };
+  if (v >= 28) return { label: 'Average', color: '#FFB86B' };
+  return { label: 'Below average', color: '#FF6B6B' };
+}
+
+// --- Today ---
+export const TODAY_STEPS = 5460;
+export const TODAY_HOURLY_STEPS = [
+  120, 340, 900, 1450, 2100, 2600, 3100, 3550, 4000, 4400, 4820, 5100, 5460,
+];
+
+// --- Streak ---
+const last7Days: StreakInfo['last7Days'] = [
+  { date: 'Mon', hitGoal: true, isRestDay: false },
+  { date: 'Tue', hitGoal: true, isRestDay: false },
+  { date: 'Wed', hitGoal: false, isRestDay: true },
+  { date: 'Thu', hitGoal: true, isRestDay: false },
+  { date: 'Fri', hitGoal: true, isRestDay: false },
+  { date: 'Sat', hitGoal: true, isRestDay: false },
+  { date: 'Sun', hitGoal: false, isRestDay: false },
+];
+export const STREAK: StreakInfo = {
+  current: 12,
+  longest: 34,
+  freezeDaysAvailable: 2,
+  freezeDaysUsedThisMonth: 0,
+  last7Days,
+};
+
+// --- All-day movement ---
+// Read retroactively from HealthKit / Health Connect. A realistic desk-worker
+// shape: commute peaks, a lunch walk, a long sedentary afternoon, evening walk.
+const HOURLY_SHAPE: { steps: number; session?: boolean }[] = [
+  { steps: 0 }, // 00
+  { steps: 0 },
+  { steps: 0 },
+  { steps: 0 },
+  { steps: 0 },
+  { steps: 40 }, // 05
+  { steps: 620, session: true }, // 06 morning walk
+  { steps: 1180, session: true }, // 07
+  { steps: 410 }, // 08 getting ready
+  { steps: 760 }, // 09 commute
+  { steps: 190 }, // 10 desk
+  { steps: 140 },
+  { steps: 120 },
+  { steps: 680 }, // 13 lunch walk
+  { steps: 160 }, // 14 desk
+  { steps: 90 },
+  { steps: 110 },
+  { steps: 240 },
+  { steps: 520 }, // 18 commute home
+  { steps: 180 },
+  { steps: 130 },
+  { steps: 90 },
+  { steps: 40 },
+  { steps: 0 },
+];
+
+const nowHour = new Date().getHours();
+
+export const TODAY_MOVEMENT: DayMovement = {
+  date: new Date().toISOString().slice(0, 10),
+  hours: HOURLY_SHAPE.map((h, i) => ({
+    hour: i,
+    // Only show hours that have actually happened today.
+    steps: i <= nowHour ? h.steps : 0,
+    sessionSteps: i <= nowHour && h.session ? h.steps : 0,
+    activeMinutes: i <= nowHour ? Math.min(60, Math.round(h.steps / 95)) : 0,
+  })),
+  longestIdleStreakHours: 3,
+};
+
+export const MOVEMENT_TOTALS = (() => {
+  const hours = TODAY_MOVEMENT.hours;
+  const total = hours.reduce((s, h) => s + h.steps, 0);
+  const session = hours.reduce((s, h) => s + h.sessionSteps, 0);
+  const activeMinutes = hours.reduce((s, h) => s + h.activeMinutes, 0);
+  const movingHours = hours.filter((h) => h.steps >= 250).length;
+  return {
+    total,
+    session,
+    incidental: total - session,
+    activeMinutes,
+    movingHours,
+    /** Hours you were awake but barely moved — the number worth acting on. */
+    idleHours: hours.filter((h) => h.hour >= 7 && h.hour <= nowHour && h.steps < 250).length,
+  };
+})();
+
+/**
+ * Incidental (non-workout) movement earns points at a reduced rate with a daily
+ * cap. Rationale in PRODUCT-NOTES.md: passive data has weak provenance, so it
+ * must not be able to outweigh verified sessions on a prize board.
+ */
+export const INCIDENTAL_POINTS_RATE = 0.25;
+export const INCIDENTAL_POINTS_DAILY_CAP = 30;
+
+export const incidentalPointsToday = Math.min(
+  INCIDENTAL_POINTS_DAILY_CAP,
+  Math.round((MOVEMENT_TOTALS.activeMinutes - MOVEMENT_TOTALS.session / 95) * INCIDENTAL_POINTS_RATE)
+);
+
+/**
+ * Sync model.
+ *
+ * The app reads health data on foreground (free, unthrottled) and registers a
+ * daily-frequency background observer for continuity. It does NOT try to run a
+ * job at exactly midnight — iOS won't guarantee that. The backend performs the
+ * daily close at 00:00 IST from whatever has been uploaded, then holds a grace
+ * window for late data (phone off, airplane mode, no signal) before locking
+ * rankings. See PRODUCT-NOTES.md.
+ */
+export const SYNC_STATUS = {
+  lastSyncedAt: '2026-08-16T21:42:00',
+  source: 'Apple Health',
+  /** Daily close, IST. */
+  closesAtHour: 0,
+  /** Late data still accepted until this hour the next morning. */
+  graceUntilHour: 3,
+};
+
+export function hoursUntilClose(now = new Date()): number {
+  const h = now.getHours();
+  return h === 0 ? 24 : 24 - h;
+}
+
+// --- GPS routes ---
+
+/** Great-circle distance in km between two points. */
+export function haversineKm(a: GeoPoint, b: GeoPoint): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export function routeDistanceKm(route: GeoPoint[]): number {
+  let total = 0;
+  for (let i = 1; i < route.length; i++) total += haversineKm(route[i - 1], route[i]);
+  return total;
+}
+
+/** Wandering loop around a start point — stands in for a real GPS trace. */
+function makeRoute(start: GeoPoint, targetKm: number, points = 48): GeoPoint[] {
+  const route: GeoPoint[] = [start];
+  // Rough conversion at Bengaluru's latitude.
+  const kmPerDegLat = 111;
+  const kmPerDegLng = 108.5;
+  const stepKm = targetKm / points;
+  let heading = rand() * Math.PI * 2;
+  let cur = { ...start };
+  for (let i = 0; i < points; i++) {
+    // Gentle curve back toward the start so routes look like loops, not spikes.
+    heading += (rand() - 0.5) * 0.9 + (i > points * 0.55 ? 0.16 : 0);
+    cur = {
+      lat: cur.lat + (Math.sin(heading) * stepKm) / kmPerDegLat,
+      lng: cur.lng + (Math.cos(heading) * stepKm) / kmPerDegLng,
+    };
+    route.push(cur);
+  }
+  return route;
+}
+
+const KORAMANGALA: GeoPoint = { lat: 12.9352, lng: 77.6245 };
+
+/** Stride length in metres, used to derive distance from raw step count. */
+const STRIDE_M: Record<SessionType, number> = { walk: 0.75, run: 1.15, cycle: 0 };
+
+/** Tolerance before a session gets flagged for review. */
+const VARIANCE_TOLERANCE_PCT = 15;
+
+function buildDistanceCheck(
+  type: SessionType,
+  steps: number,
+  route: GeoPoint[] | undefined
+): DistanceCheck {
+  const gpsKm = route ? routeDistanceKm(route) : 0;
+  // Cycling produces no meaningful step count, so GPS is the only measure.
+  const sensorKm = type === 'cycle' ? gpsKm : (steps * STRIDE_M[type]) / 1000;
+  if (!route) {
+    return { sensorKm, gpsKm: 0, variancePct: 0, agrees: false, gpsUnavailable: true };
+  }
+  const variancePct = gpsKm === 0 ? 100 : Math.abs((sensorKm - gpsKm) / gpsKm) * 100;
+  return {
+    sensorKm,
+    gpsKm,
+    variancePct,
+    agrees: variancePct <= VARIANCE_TOLERANCE_PCT,
+  };
+}
+
+// --- Workout sessions (recorded in-app, therefore verified) ---
+function buildSession(
+  base: Omit<WorkoutSession, 'route' | 'distanceCheck' | 'distanceKm'>,
+  targetKm: number,
+  opts: { noGps?: boolean } = {}
+): WorkoutSession {
+  const route = opts.noGps ? undefined : makeRoute(KORAMANGALA, targetKm);
+  const distanceCheck = buildDistanceCheck(base.type, base.steps, route);
+  return {
+    ...base,
+    route,
+    distanceCheck,
+    distanceKm: Math.round((route ? distanceCheck.gpsKm : distanceCheck.sensorKm) * 10) / 10,
+  };
+}
+
+export const SESSIONS: WorkoutSession[] = [
+  buildSession(
+    {
+      id: 's1',
+      type: 'walk',
+      status: 'verified',
+      startedAt: '2026-08-15T06:40:00',
+      durationSec: 2940,
+      steps: 4820,
+      avgHeartRate: 108,
+      maxHeartRate: 131,
+      points: 145,
+    },
+    3.6
+  ),
+  buildSession(
+    {
+      id: 's2',
+      type: 'run',
+      status: 'verified',
+      startedAt: '2026-08-13T18:10:00',
+      durationSec: 1980,
+      steps: 4100,
+      avgHeartRate: 152,
+      maxHeartRate: 174,
+      points: 210,
+    },
+    4.9
+  ),
+  // Treadmill run: no GPS trace at all. Deliberately included so the UI has to
+  // handle the honest indoor case rather than treating missing GPS as cheating.
+  buildSession(
+    {
+      id: 's3',
+      type: 'run',
+      status: 'verified',
+      startedAt: '2026-08-12T07:05:00',
+      durationSec: 2400,
+      steps: 3900,
+      avgHeartRate: 141,
+      maxHeartRate: 160,
+      points: 115,
+    },
+    4.4,
+    { noGps: true }
+  ),
+  buildSession(
+    {
+      id: 's4',
+      type: 'cycle',
+      status: 'verified',
+      startedAt: '2026-08-10T17:30:00',
+      durationSec: 3300,
+      steps: 0,
+      avgHeartRate: 134,
+      maxHeartRate: 158,
+      points: 190,
+    },
+    14.2
+  ),
+];
+
+export const SESSION_TOTALS = {
+  thisMonthSessions: SESSIONS.length,
+  thisMonthPoints: SESSIONS.reduce((s, x) => s + x.points, 0),
+  thisMonthActiveMinutes: Math.round(SESSIONS.reduce((s, x) => s + x.durationSec, 0) / 60),
+};
+
+// --- Health Points (HP) ---
+/**
+ * Health Points are the single currency shown to users. They break down into
+ * the three pillars so the number is always explainable — "why is my HP that?"
+ * should never need support.
+ */
+export type HpBreakdown = HealthBreakdown;
+
+/** heart = movement + workouts, soul = food, mind = sleep. */
+export function hp(heart: number, soul: number, mind: number): HealthBreakdown {
+  return health(heart, soul, mind);
+}
+
+export const MY_HEALTH = health(462, 66, 132);
+/** Legacy alias. */
+/** @deprecated Use MY_HEALTH. */
+export const MY_HP = MY_HEALTH;
+/** @deprecated Use MY_HEALTH. */
+export const MY_VIGOR = MY_HEALTH;
+
+export interface RankedPerson {
+  id: string;
+  name: string;
+  avatar: string;
+  zone: Zone;
+  /**
+   * Age band. Because everyone's target is scaled to their own age, Health
+   * Points are directly comparable across bands — a 60-year-old hitting 7,000
+   * steps scores the same as a 25-year-old hitting 10,000. The band split
+   * exists because people *want* to see themselves against their peers, not
+   * because the raw numbers would otherwise be unfair.
+   */
+  ageBand: AgeBand;
+  /** Tier from Health Points earned this year. Rookie→Mythic. */
+  tier: TierKey;
+  hp: HpBreakdown;
+  isSelf?: boolean;
+}
+
+/** Signup is 18+, so no mock person is generated in the 'youth' band. */
+const MOCK_BANDS: AgeBand[] = ['adult', 'midlife', 'mature', 'senior'];
+
+function person(
+  i: number,
+  zone: Zone,
+  total: number,
+  isSelf = false,
+  band?: AgeBand
+): RankedPerson {
+  const w = Math.round(total * 0.7);   // heart
+  const f = Math.round(total * 0.1);   // soul
+  const s = total - w - f;             // mind
+  // Mock year-to-date HP implied by this month's total (~15 months of runway
+  // spread so the board shows a realistic mix of all four tiers).
+  const yearHp = Math.round(total * 15);
+  return {
+    id: isSelf ? 'self' : `${zone}-${i}`,
+    name: isSelf ? (CURRENT_USER.nickname ?? 'You') : NAMES[(i * 3 + zone.length) % NAMES.length],
+    avatar: isSelf ? CURRENT_USER.avatar : AVATARS[i % AVATARS.length],
+    zone,
+    ageBand: band ?? MOCK_BANDS[i % MOCK_BANDS.length],
+    tier: tierFor(yearHp).key,
+    hp: hp(w, f, s),
+    isSelf,
+  };
+}
+
+const ZONES: Zone[] = ['north', 'east', 'south', 'west'];
+
+/** The signed-in user's age band, derived from their mock birth year. */
+export const MY_AGE_BAND: AgeBand = CURRENT_USER.birthYear
+  ? ageBandFor(ageFromBirthYear(CURRENT_USER.birthYear))
+  : 'adult';
+
+/** Everyone in a zone, ranked. The user sits mid-pack in South. */
+export const ZONE_PEOPLE: Record<Zone, RankedPerson[]> = ZONES.reduce((acc, z) => {
+  const count = z === 'south' ? 48 : 36;
+  const list: RankedPerson[] = [];
+  for (let i = 0; i < count; i++) {
+    const total = Math.round(1180 - (i / count) * 900 + (rand() - 0.5) * 90);
+    list.push(person(i, z, total));
+  }
+  if (z === 'south') {
+    list.push({ ...person(99, 'south', MY_HP.total, true, MY_AGE_BAND), hp: MY_HP });
+  }
+  list.sort((a, b) => b.hp.total - a.hp.total);
+  acc[z] = list;
+  return acc;
+}, {} as Record<Zone, RankedPerson[]>);
+
+/** A zone board filtered to one age band, still ranked. */
+export function zonePeopleByBand(zone: Zone, band: AgeBand): RankedPerson[] {
+  return ZONE_PEOPLE[zone].filter((p) => p.ageBand === band);
+}
+
+/**
+ * The user's rank within their own age band in their zone.
+ *
+ * `rank` is null when the user isn't on that board at all — which happens the
+ * moment they change area, since the mock rosters are fixed and only carry a
+ * self entry in one zone. It used to return `idx + 1` unguarded, so a missing
+ * user (findIndex → -1) rendered as "#0 of 9". Null forces the caller to say
+ * something true instead of printing an impossible rank.
+ */
+export function myAgeBandRank(
+  zone: Zone,
+  band: AgeBand
+): { rank: number | null; total: number; best: RankedPerson | null } {
+  const list = zonePeopleByBand(zone, band);
+  const idx = list.findIndex((p) => p.isSelf);
+  return { rank: idx === -1 ? null : idx + 1, total: list.length, best: list[0] ?? null };
+}
+
+/** Best of every zone, mixed — the All Stars board. */
+export const ALL_STARS: RankedPerson[] = ZONES.flatMap((z) => ZONE_PEOPLE[z].slice(0, 8))
+  .sort((a, b) => b.hp.total - a.hp.total)
+  .slice(0, 20);
+
+
+/**
+ * COMMUNITIES ranked within a zone, on average member HP.
+ *
+ * Ranked on per-member average, not total: communities cap at 100 members, so
+ * a raw sum would just rank by size. Exactly one entry is `isMine` — a person
+ * belongs to one community, full stop. (Circles are the plural thing, and they
+ * are not ranked at all; see CIRCLES below.)
+ */
+export interface RankedCommunity {
+  id: string;
+  name: string;
+  emoji: string;
+  memberCount: number;
+  /**
+   * CLAN POINTS — the cumulative Health Points of every member this month.
+   * This is the headline and what the clan board ranks on.
+   *
+   * Note the trade-off this accepts: a 50-member clan can out-score a
+   * 10-member one on effort-per-person alone. That's deliberate — clans are
+   * capped at 50, so the spread is bounded, and it gives clans a reason to
+   * recruit, which the product needs. `avgHp` is kept alongside so a small,
+   * very active clan can still see (and show off) that it punches above its
+   * weight.
+   */
+  clanPoints: number;
+  avgHp: number;
+  pincode: string;
+  zone: Zone;
+  isMine?: boolean;
+}
+
+const RAW_CLANS = [
+  { id: 'z1', name: 'Koramangala Run Club', emoji: '🏃', memberCount: 47, avgHp: 812, pincode: '560034', zone: 'south' },
+  { id: 'z2', name: 'HSR Sunrise Squad', emoji: '🌅', memberCount: 44, avgHp: 688, pincode: '560102', zone: 'south' },
+  { id: 'm1', name: 'Prestige Lakeside Walkers', emoji: '🏘️', memberCount: 38, avgHp: 661, pincode: '560034', zone: 'south', isMine: true },
+  { id: 'z3', name: 'BTM Steppers', emoji: '👟', memberCount: 39, avgHp: 604, pincode: '560076', zone: 'south' },
+  { id: 'z4', name: 'Jayanagar Morning Club', emoji: '☀️', memberCount: 44, avgHp: 540, pincode: '560041', zone: 'south' },
+  { id: 'z5', name: 'Ejipura Evening Walkers', emoji: '🌆', memberCount: 31, avgHp: 498, pincode: '560047', zone: 'south' },
+  { id: 'n1', name: 'Yelahanka Trailblazers', emoji: '🌲', memberCount: 50, avgHp: 731, pincode: '560064', zone: 'north' },
+  { id: 'n2', name: 'Hebbal Lake Loop', emoji: '🦆', memberCount: 27, avgHp: 795, pincode: '560024', zone: 'north' },
+  { id: 'e1', name: 'Indiranagar Striders', emoji: '🌳', memberCount: 46, avgHp: 702, pincode: '560038', zone: 'east' },
+  { id: 'e2', name: 'Whitefield Wanderers', emoji: '🏙️', memberCount: 35, avgHp: 634, pincode: '560066', zone: 'east' },
+  { id: 'w1', name: 'Rajajinagar Regulars', emoji: '🛕', memberCount: 41, avgHp: 671, pincode: '560010', zone: 'west' },
+  { id: 'w2', name: 'Malleshwaram Movers', emoji: '☕', memberCount: 29, avgHp: 612, pincode: '560003', zone: 'west' },
+];
+
+/**
+ * All clans, ranked on CLAN POINTS (cumulative), not average — see the note on
+ * `clanPoints`. One board for everyone: no age filter, no area filter.
+ */
+export const ALL_CLANS: RankedCommunity[] = (RAW_CLANS as Omit<RankedCommunity, 'clanPoints'>[])
+  .map((c) => ({ ...c, clanPoints: c.avgHp * c.memberCount }))
+  .sort((a, b) => b.clanPoints - a.clanPoints);
+
+/** Clans in the user's own zone, still ranked on clan points. */
+export const ZONE_COMMUNITIES: RankedCommunity[] = ALL_CLANS.filter((c) => c.zone === 'south');
+
+/** @deprecated Renamed — communities are the ranked thing. */
+export const ZONE_CIRCLES = ZONE_COMMUNITIES;
+/** @deprecated Renamed. */
+export type RankedCircle = RankedCommunity;
+
+/** The single community the user belongs to. */
+export const MY_COMMUNITY = ZONE_COMMUNITIES.find((c) => c.isMine)!;
+export const MY_COMMUNITY_RANK = ZONE_COMMUNITIES.findIndex((c) => c.isMine) + 1;
+/** Rank on the single all-clans board — the one the Clan tab headlines. */
+export const MY_CLAN_GLOBAL_RANK = ALL_CLANS.findIndex((c) => c.isMine) + 1;
+
+// --- Verified (prize-eligible) zone boards ---
+// Ranked on points from in-app sessions only. Step-only users don't appear here.
+function buildVerifiedBoard(count: number, selfIndex: number, selfPoints: number): VerifiedEntry[] {
+  const entries: VerifiedEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    if (i === selfIndex) continue;
+    const frac = i / count;
+    const points = Math.round((1900 - frac * 1500) * (1 + (rand() - 0.5) * 0.2));
+    entries.push({
+      id: `v${i}`,
+      name: NAMES[(i + 11) % NAMES.length],
+      avatar: AVATARS[(i + 5) % AVATARS.length],
+      points,
+      sessionCount: Math.max(3, Math.round(points / 55)),
+      activeMinutes: Math.round(points * 1.6),
+    });
+  }
+  entries.push({
+    id: 'self',
+    name: CURRENT_USER.name,
+    avatar: CURRENT_USER.avatar,
+    points: selfPoints,
+    sessionCount: SESSION_TOTALS.thisMonthSessions,
+    activeMinutes: SESSION_TOTALS.thisMonthActiveMinutes,
+    isSelf: true,
+  });
+  entries.sort((a, b) => b.points - a.points);
+  return entries;
+}
+
+export const VERIFIED_BOARDS: Record<Zone, Record<'monthly' | 'annual', VerifiedEntry[]>> = {
+  south: {
+    monthly: buildVerifiedBoard(48, 18, SESSION_TOTALS.thisMonthPoints),
+    annual: buildVerifiedBoard(48, 22, SESSION_TOTALS.thisMonthPoints * 7),
+  },
+  north: {
+    monthly: buildVerifiedBoard(36, 40, 120),
+    annual: buildVerifiedBoard(36, 40, 900),
+  },
+  east: {
+    monthly: buildVerifiedBoard(41, 40, 120),
+    annual: buildVerifiedBoard(41, 40, 900),
+  },
+  west: {
+    monthly: buildVerifiedBoard(33, 40, 120),
+    annual: buildVerifiedBoard(33, 40, 900),
+  },
+};
+
+/** Points model, kept deliberately explainable — see PRODUCT-NOTES.md. */
+export const POINTS_RULES = [
+  '1 point per minute of verified active time',
+  '2× points while heart rate is in a moderate-or-higher zone',
+  'Session must be started and ended in the app',
+  'GPS distance and step distance must roughly agree',
+  'Steps synced outside a session still count for streaks and league — just not for prizes',
+];
+
+// --- Meal logging ---
+// Deliberately low-value and capped. Photo verification will never be airtight,
+// so the economics do the work: cheating a meal photo isn't worth the effort.
+// The two numbers come from scoring.ts, where 5 points x 2 meals is derived
+// from Soul's 10-point budget rather than asserted separately.
+export { MEAL_POINTS, MEAL_DAILY_CAP };
+
+export const MEALS: MealPost[] = [
+  {
+    id: 'm1',
+    loggedAt: '2026-08-16T13:20:00',
+    label: 'Lunch',
+    emoji: '🥗',
+    points: MEAL_POINTS,
+    verification: {
+      inAppCapture: true,
+      deviceAttested: true,
+      uploadDelaySec: 4,
+      verdict: 'verified',
+    },
+  },
+  {
+    id: 'm2',
+    loggedAt: '2026-08-16T08:05:00',
+    label: 'Breakfast',
+    emoji: '🍳',
+    points: MEAL_POINTS,
+    verification: {
+      inAppCapture: true,
+      deviceAttested: true,
+      uploadDelaySec: 11,
+      verdict: 'verified',
+    },
+  },
+  // Duplicate detection: the same photo submitted again on a later day. This is
+  // the attack people actually use — far more common than AI generation.
+  {
+    id: 'm3',
+    loggedAt: '2026-08-15T13:05:00',
+    label: 'Lunch',
+    emoji: '🥗',
+    points: 0,
+    verification: {
+      inAppCapture: true,
+      deviceAttested: true,
+      uploadDelaySec: 6,
+      duplicateOfId: 'm1',
+      verdict: 'rejected',
+      reason: 'Same photo already logged on another day',
+    },
+  },
+];
+
+/**
+ * The day the mock data is pinned to. Phase 1 has no real clock behind it, so
+ * "today" has to be a fixed date — but it must be *named*, not typed inline in
+ * each filter, or "today's" counts silently fall to zero once the real date
+ * moves past it. Phase 2 replaces this with the real current day.
+ */
+export const MOCK_TODAY = '2026-08-16';
+
+export const MEAL_TOTALS = {
+  todayCount: MEALS.filter(
+    (m) => m.loggedAt.startsWith(MOCK_TODAY) && m.verification.verdict === 'verified'
+  ).length,
+  todayPoints: MEALS.filter(
+    (m) => m.loggedAt.startsWith(MOCK_TODAY) && m.verification.verdict === 'verified'
+  ).reduce((s, m) => s + m.points, 0),
+};
+
+export const MEAL_RULES = [
+  'Photo must be taken in the app — gallery uploads aren\'t accepted',
+  'Same photo can only count once, ever',
+  `Up to ${MEAL_DAILY_CAP} meals a day, ${MEAL_POINTS} points each`,
+  'No penalties, ever — logging a meal can only add points',
+];
+
+// --- Sleep ---
+// Read from the watch overnight. Note the practical catch: users have to
+// actually wear the watch to bed, which competes with charging it.
+export const SLEEP: SleepSummary = {
+  lastNight: {
+    date: '2026-08-16',
+    totalMinutes: 412, // 6h 52m
+    deepMinutes: 74,
+    remMinutes: 96,
+    bedtime: '23:48',
+    wakeTime: '06:40',
+  },
+  last7Nights: [
+    { day: 'Mon', minutes: 431 },
+    { day: 'Tue', minutes: 388 },
+    { day: 'Wed', minutes: 455 },
+    { day: 'Thu', minutes: 402 },
+    { day: 'Fri', minutes: 350 },
+    { day: 'Sat', minutes: 487 },
+    { day: 'Sun', minutes: 412 },
+  ],
+  targetMinutes: 450, // 7h 30m
+  avgMinutes: 418,
+  consistencyScore: 72,
+  source: 'Apple Watch',
+};
+
+export function fmtSleep(minutes: number) {
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+}
+
+/**
+ * Sleep points reward *consistency*, never duration, and can never be negative.
+ * A bad night must not cost anything — see PRODUCT-NOTES.md on orthosomnia.
+ */
+export const SLEEP_CONSISTENCY_POINTS_MAX = 15;
+export const sleepPointsToday = Math.round(
+  (SLEEP.consistencyScore / 100) * SLEEP_CONSISTENCY_POINTS_MAX
+);
+
+// --- Co-workout buddies ---
+/**
+ * Local training partners, NOT the cross-border friends layer (data/friends.ts).
+ * Two different jobs: a co-workout bonus needs physical proximity to be
+ * verifiable, so these are necessarily nearby. Friends you merely watch can be
+ * anywhere, and are scored on nothing.
+ */
+export const FRIENDS: Friend[] = [
+  { id: 'f1', name: 'IronLotus', avatar: '🏃‍♀️', areaName: 'Koramangala', status: 'friend', streak: 21, sessionsTogether: 4 },
+  { id: 'f2', name: 'DawnRunner', avatar: '🚴', areaName: 'Indiranagar', status: 'friend', streak: 8, sessionsTogether: 2 },
+  { id: 'f3', name: 'QuietMile', avatar: '🚶‍♀️', areaName: 'Koramangala', status: 'friend', streak: 34, sessionsTogether: 0 },
+  { id: 'f4', name: 'TrailFox', avatar: '🥾', areaName: 'HSR Layout', status: 'pending', streak: 5, sessionsTogether: 0 },
+  { id: 'f5', name: 'SunSalute', avatar: '🧘', areaName: 'Koramangala', status: 'suggested', streak: 12, sessionsTogether: 0 },
+];
+
+/** Co-workout bonus: a flat multiplier, capped so groups can't farm it. */
+export const CO_WORKOUT_BONUS_PCT = 20;
+export const CO_WORKOUT_MAX_BUDDIES = 3;
+/** Both sessions must overlap this long and stay within this distance. */
+export const CO_WORKOUT_MIN_OVERLAP_MIN = 10;
+export const CO_WORKOUT_MAX_DISTANCE_M = 150;
+
+export const RECENT_CO_WORKOUT: CoWorkoutCheck = {
+  buddyId: 'f1',
+  buddyName: 'IronLotus',
+  overlapMinutes: 44,
+  maxDistanceApartM: 38,
+  confirmed: true,
+};
+
+// --- Consistency multiplier ---
+/**
+ * Consistency is the single biggest lever in the scoring model — a bigger swing
+ * than any session, meal, or live bonus. Showing up on 24 of 30 days should beat
+ * three heroic weekends, because that's the behaviour the product exists to build.
+ *
+ * Applied to the monthly total, so it compounds across everything else.
+ */
+export const CONSISTENCY_TIERS = [
+  { minDays: 28, multiplier: 2.0, label: 'Unbroken', emoji: '💎' },
+  { minDays: 21, multiplier: 1.7, label: 'Locked in', emoji: '🔥' },
+  { minDays: 14, multiplier: 1.4, label: 'Building', emoji: '📈' },
+  { minDays: 7, multiplier: 1.2, label: 'Started', emoji: '🌱' },
+  { minDays: 0, multiplier: 1.0, label: 'Warming up', emoji: '👋' },
+];
+
+export function consistencyTier(activeDays: number) {
+  return CONSISTENCY_TIERS.find((t) => activeDays >= t.minDays)!;
+}
+
+export const ACTIVE_DAYS_THIS_MONTH = 19;
+
+// --- Clan (community) roster ---
+/** The one clan the user belongs to. */
+export const MY_CLAN: Community = {
+  id: 'm1',
+  name: 'Prestige Lakeside Walkers',
+  emoji: '🏘️',
+  pincode: '560034',
+  areaName: 'Koramangala, Bengaluru',
+  zone: 'south',
+  memberCount: 38,
+  // Deliberately higher than memberCount: three people left this month. The
+  // ranking denominator uses this, so departures can't inflate the average.
+  peakMemberCountThisMonth: 41,
+  monthHp: 25118,
+  joinCode: 'K7MQP4',
+  isOpen: true,
+  createdAt: '2026-02-11',
+  communityStreak: 23,
+  hitGoalToday: 27,
+};
+
+/** Roster excerpt. 'self' is an admin, not the owner — the common case. */
+export const MY_CLAN_MEMBERS: CommunityMember[] = [
+  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', monthHp: 812, heart: 568, mind: 163, soul: 81, activeDays: 24 },
+  { id: 'self', name: CURRENT_USER.nickname ?? 'You', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', monthHp: 660, heart: 462, mind: 132, soul: 66, activeDays: 19 },
+  { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', monthHp: 741, heart: 519, mind: 148, soul: 74, activeDays: 22 },
+  { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', monthHp: 698, heart: 489, mind: 139, soul: 70, activeDays: 21 },
+  { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', monthHp: 512, heart: 358, mind: 103, soul: 51, activeDays: 16 },
+  { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', monthHp: 447, heart: 313, mind: 89, soul: 45, activeDays: 14 },
+  { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', monthHp: 289, heart: 202, mind: 58, soul: 29, activeDays: 9 },
+];
+
+export const MY_CLAN_RANK = 3;
+
+
+export const COMMUNITY_MEMBER_CAP = 50;
+
+/**
+ * Consecutive days where MOST of the clan hit their goal, not all of it.
+ * Requiring everyone turns one person's rest day into a group failure and
+ * makes them the target of blame — the opposite of the intent.
+ */
+export const CLAN_STREAK_THRESHOLD_PCT = 60;
+/** @deprecated Circles are gone; this is the clan streak threshold. */
+export const CIRCLE_STREAK_THRESHOLD_PCT = CLAN_STREAK_THRESHOLD_PCT;
+
+// --- Clan events ---
+/**
+ * Events are the strongest verification mechanism in the product.
+ *
+ * A geofenced check-in means several independent, attested devices agree they
+ * were at the same place at the same time. That's mutual attestation — far
+ * harder to fake than any single-user signal, because it requires colluding
+ * devices physically present together. It also verifies community MEALS, which
+ * photo checks can only weakly do.
+ */
+export type EventKind = 'run' | 'walk' | 'ride' | 'meal';
+
+export interface ClanEvent {
+  id: string;
+  clanId: string;
+  clanName: string;
+  /** Only owners and admins create events. */
+  createdByRole: 'owner' | 'admin';
+  /** 'community' = our clan only. 'nearby' = any clan in the zone. */
+  openTo: 'community' | 'nearby';
+  kind: EventKind;
+  title: string;
+  venue: string;
+  lat: number;
+  lng: number;
+  startsAt: string;
+  durationMin: number;
+  /** Metres from the venue that counts as present. */
+  checkInRadiusM: number;
+  goingCount: number;
+  checkedInCount: number;
+  iAmGoing: boolean;
+  iCheckedIn: boolean;
+  bonusPct: number;
+}
+
+export const EVENT_META: Record<EventKind, { label: string; icon: string }> = {
+  run: { label: 'Group run', icon: '🏃' },
+  walk: { label: 'Group walk', icon: '🚶' },
+  ride: { label: 'Group ride', icon: '🚴' },
+  meal: { label: 'Clan dinner', icon: '🍽️' },
+};
+
+/** Check-in opens 30 min before and closes 30 min after the window. */
+export const CHECKIN_GRACE_MIN = 30;
+
+export const EVENTS: ClanEvent[] = [
+  {
+    id: 'e1',
+    clanId: 'c2',
+    clanName: 'Cubbon Park Runners',
+    createdByRole: 'admin',
+    openTo: 'nearby',
+    kind: 'run',
+    title: 'Sunday 10K — Cubbon Park loop',
+    venue: 'Cubbon Park, Kasturba Road Gate',
+    lat: 12.9763,
+    lng: 77.5929,
+    startsAt: '2026-08-23T06:00:00',
+    durationMin: 90,
+    checkInRadiusM: 200,
+    goingCount: 34,
+    checkedInCount: 0,
+    iAmGoing: true,
+    iCheckedIn: false,
+    bonusPct: 30,
+  },
+  {
+    id: 'e2',
+    clanId: 'c1',
+    clanName: 'Prestige Lakeside Walkers',
+    createdByRole: 'admin',
+    openTo: 'nearby',
+    kind: 'meal',
+    title: 'Clan dinner — South Indian thali',
+    venue: 'Adigas, Whitefield',
+    lat: 12.9698,
+    lng: 77.7499,
+    startsAt: '2026-08-21T19:30:00',
+    durationMin: 120,
+    checkInRadiusM: 120,
+    goingCount: 18,
+    checkedInCount: 0,
+    iAmGoing: false,
+    iCheckedIn: false,
+    bonusPct: 20,
+  },
+  {
+    id: 'e3',
+    clanId: 'c3',
+    clanName: 'Office — 4th Floor',
+    createdByRole: 'admin',
+    openTo: 'nearby',
+    kind: 'walk',
+    title: 'Lunch walk — Ulsoor Lake',
+    venue: 'Ulsoor Lake, north gate',
+    lat: 12.9825,
+    lng: 77.6203,
+    startsAt: '2026-08-17T13:15:00',
+    durationMin: 45,
+    checkInRadiusM: 150,
+    goingCount: 9,
+    checkedInCount: 7,
+    iAmGoing: true,
+    iCheckedIn: true,
+    bonusPct: 20,
+  },
+];
+
+// --- Rewards ---
+/**
+ * Winners pick one of three. Choice matters more than value: being able to
+ * choose makes a modest reward feel meaningfully better than a larger one
+ * handed to you, and it sidesteps the "we sent shoes they didn't want" problem.
+ *
+ * All non-cash — cash prizes stay blocked pending legal review (PRODUCT-NOTES).
+ */
+export interface RewardOption {
+  id: string;
+  label: string;
+  detail: string;
+  emoji: string;
+}
+
+export interface RewardTier {
+  place: 1 | 2 | 3;
+  title: string;
+  options: RewardOption[];
+}
+
+export const MONTHLY_REWARDS: RewardTier[] = [
+  {
+    place: 1,
+    title: 'Champion',
+    options: [
+      { id: 'r1a', label: 'Running shoes', detail: 'Up to ₹8,000, your size and pick', emoji: '👟' },
+      { id: 'r1b', label: 'Smartwatch band + strap set', detail: 'Premium set, your model', emoji: '⌚' },
+      { id: 'r1c', label: 'Sports store voucher', detail: '₹8,000 to spend as you like', emoji: '🎟️' },
+    ],
+  },
+  {
+    place: 2,
+    title: 'Runner-up',
+    options: [
+      { id: 'r2a', label: 'Fitness gear bundle', detail: 'Mat, bands, bottle', emoji: '🧘' },
+      { id: 'r2b', label: 'Nutrition hamper', detail: 'Local, fresh, delivered', emoji: '🥗' },
+      { id: 'r2c', label: 'Sports store voucher', detail: '₹4,000', emoji: '🎟️' },
+    ],
+  },
+  {
+    place: 3,
+    title: 'Third place',
+    options: [
+      { id: 'r3a', label: 'Premium water bottle', detail: 'Insulated, engraved with your name', emoji: '💧' },
+      { id: 'r3b', label: 'Running socks bundle', detail: 'Three pairs, proper ones', emoji: '🧦' },
+      { id: 'r3c', label: 'Sports store voucher', detail: '₹2,000', emoji: '🎟️' },
+    ],
+  },
+];
+
+/** Circle prizes go to the whole group, which is the point. */
+export const CLAN_REWARDS: RewardTier[] = [
+  {
+    place: 1,
+    title: 'Top circle',
+    options: [
+      { id: 'cr1a', label: 'Group dinner, on us', detail: 'Up to 20 people at a partner restaurant', emoji: '🍽️' },
+      { id: 'cr1b', label: 'Race entries for the circle', detail: '10 entries to a Bengaluru run', emoji: '🏅' },
+      { id: 'cr1c', label: 'Circle kit', detail: 'Custom T-shirts for every member', emoji: '👕' },
+    ],
+  },
+];
+
+/**
+ * WhatsApp share cards.
+ *
+ * WhatsApp cannot act as the feed: the Groups API caps groups at 8 participants,
+ * requires an Official Business Account, and can only operate in groups the
+ * business itself created. Reading a user's existing group is impossible —
+ * end-to-end encryption — and the unofficial libraries that scrape them violate
+ * WhatsApp's terms and get numbers banned.
+ *
+ * So we share OUT instead of reading IN, via the OS share sheet. No API, no cost,
+ * works with a 200-person group.
+ *
+ * The verification problem inverts nicely: we don't verify the post, we verify
+ * the ACTIVITY. A card can only be generated from data that already passed
+ * session verification, so anything shared is authentic by construction. Points
+ * come from the underlying activity — never from the act of posting, which is
+ * unverifiable and would just reward spam.
+ */
+// --- Chart data at three zoom levels ---
+export const STEP_CHART = {
+  day: TODAY_MOVEMENT.hours.map((h) => ({
+    label: h.hour % 6 === 0 ? `${h.hour}` : '',
+    value: h.steps,
+    accentValue: h.sessionSteps,
+    detail: `${h.hour}:00–${h.hour + 1}:00`,
+  })),
+  week: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => {
+    const vals = [9120, 7480, 11340, 6890, 5460, 12730, 8460];
+    const sess = [4820, 0, 4100, 0, 0, 6200, 3900];
+    return { label: d, value: vals[i], accentValue: sess[i], detail: `${d} total` };
+  }),
+  month: Array.from({ length: 30 }, (_, i) => {
+    const base = 6000 + Math.round(Math.sin(i / 3) * 2600 + rand() * 2200);
+    return {
+      label: `${i + 1}`,
+      value: i > 26 ? 0 : base,
+      accentValue: i % 3 === 0 ? Math.round(base * 0.5) : 0,
+      detail: `Day ${i + 1}`,
+    };
+  }),
+};
+
+export const SLEEP_CHART = {
+  day: SLEEP.last7Nights.slice(-1).map((n) => ({
+    label: 'Last night',
+    value: n.minutes,
+    detail: 'Last night',
+  })),
+  week: SLEEP.last7Nights.map((n) => ({
+    label: n.day,
+    value: n.minutes,
+    detail: `${n.day} · ${fmtSleep(n.minutes)}`,
+  })),
+  month: Array.from({ length: 30 }, (_, i) => {
+    const v = 360 + Math.round(Math.sin(i / 4) * 60 + rand() * 70);
+    return { label: `${i + 1}`, value: i > 26 ? 0 : v, detail: `Day ${i + 1}` };
+  }),
+};
+
+// --- Daily score ---
+/**
+ * The current user's ideal day.
+ *
+ * There used to be a `personalisedTarget()` here that raised an athlete's
+ * target to match their rolling training load. It existed solely to shield
+ * them from the overexertion decay curve. With scoring now linear, raising
+ * someone's target *lowers* their points per step — so the workaround became
+ * harmful to exactly the people it was written for, and went with the curve.
+ */
+export const MY_DAILY_TARGET = dailyTargetFor(
+  CURRENT_USER.birthYear ? ageFromBirthYear(CURRENT_USER.birthYear) : 30,
+  CURRENT_USER.heightCm,
+  CURRENT_USER.weightKg
+);
+
+/**
+ * Pillar weights and point budgets now live in data/scoring.ts — the single
+ * source of truth. They used to be declared here as well as in ageTargets.ts
+ * and points.ts, three copies of 70/20/10 free to drift apart.
+ */
+
+/** Live-streamed sessions earn a bonus — community-scope only. */
+export const LIVE_BONUS_PCT = 15;
+
+export interface PillarScore {
+  key: Pillar;
+  label: string;
+  /** The underlying metric — steps-derived points, consistency score, meals logged. */
+  raw: number;
+  normalised: number;
+  weight: number;
+  /** Points this pillar actually contributes to today's Health Points total. */
+  weighted: number;
+  color: string;
+  icon: string;
+}
+
+/**
+ * Colours and icons come from POINTS rather than being repeated here, so the
+ * hero bar can never drift out of sync with the rings drawn beneath it.
+ */
+/**
+ * Today's score, straight from the canonical engine in data/scoring.ts.
+ *
+ * This used to compute its own thing: each pillar normalised 0-100 against an
+ * ad-hoc target then multiplied by a weight, with Heart derived from
+ * `thisMonthPoints / 8`. It was a linear ramp with a hard cap and NO
+ * overexertion curve — so the inverted-U guardrail designed in ageTargets.ts
+ * never actually ran anywhere in the app. Scoring now happens in exactly one
+ * place and this function only shapes it for display.
+ */
+export function buildScore(): { pillars: PillarScore[]; total: number } {
+  const day = scoreDay({
+    steps: MOVEMENT_TOTALS.total,
+    target: MY_DAILY_TARGET,
+    sleepConsistency: SLEEP.consistencyScore,
+    mealsLogged: MEAL_TOTALS.todayCount,
+  });
+
+  const rows: PillarScore[] = [
+    {
+      key: 'heart',
+      label: POINTS.heart.name,
+      raw: MOVEMENT_TOTALS.total,
+      normalised: (day.heart / PILLAR_BUDGET.heart) * 100,
+      weight: PILLAR_BUDGET.heart / PERFECT_DAY,
+      weighted: day.heart,
+      color: POINTS.heart.color,
+      icon: POINTS.heart.icon,
+    },
+    {
+      key: 'mind',
+      label: POINTS.mind.name,
+      raw: SLEEP.consistencyScore,
+      normalised: (day.mind / PILLAR_BUDGET.mind) * 100,
+      weight: PILLAR_BUDGET.mind / PERFECT_DAY,
+      weighted: day.mind,
+      color: POINTS.mind.color,
+      icon: POINTS.mind.icon,
+    },
+    {
+      key: 'soul',
+      label: POINTS.soul.name,
+      raw: MEAL_TOTALS.todayCount,
+      normalised: (day.soul / PILLAR_BUDGET.soul) * 100,
+      weight: PILLAR_BUDGET.soul / PERFECT_DAY,
+      weighted: day.soul,
+      color: POINTS.soul.color,
+      icon: POINTS.soul.icon,
+    },
+  ];
+
+  return { pillars: rows, total: day.total };
+}
+
+/** Today's full day score, including whether the daily cap trimmed anything. */
+export const TODAY_EFFORT = scoreDay({
+  steps: MOVEMENT_TOTALS.total,
+  target: MY_DAILY_TARGET,
+  sleepConsistency: SLEEP.consistencyScore,
+  mealsLogged: MEAL_TOTALS.todayCount,
+});
+
+/** Today's points keyed by pillar — what the rings on Today display. */
+export function todayPointsByPillar(): Record<Pillar, number> {
+  const { pillars } = buildScore();
+  return pillars.reduce(
+    (acc, p) => ({ ...acc, [p.key]: p.weighted }),
+    {} as Record<Pillar, number>
+  );
+}
+
+// (buildPillars() lived here. It was a second, stale copy of the Today ring
+// config — old Move/Eat/Sleep names and pre-rename colours — and nothing
+// imported it. TodayScreen builds its rings from POINTS directly, which is the
+// single definition worth keeping.)
+
+// --- Profile / lifetime stats ---
+export const LIFETIME_STATS = {
+  totalSteps: 4218300,
+  totalDistanceKm: 3134,
+  totalDaysActive: 214,
+  memberSince: '2026-01-14',
+};
+
+/**
+ * Lifetime Health Points, straight off the ledger's head entry.
+ *
+ * Declared here rather than further down because RANGE_STATS below reads it at
+ * module-evaluation time — a `const` used before its declaration is a temporal
+ * dead zone crash on import, and TypeScript won't flag it across this distance.
+ */
+export const LIFETIME_HP = 34_820;
+
+// ══════════════════════ PERSONAL RECORDS ══════════════════════
+
+/**
+ * Your own bests. Every serious health app has these — Strava's trophy case,
+ * Garmin's records, Fitbit's personal bests — and they earn their space for a
+ * reason a leaderboard can't: **a record is a competition you always win.**
+ *
+ * On a geographic leaderboard most people are mid-pack most of the time, which
+ * is the retention problem the whole product is designed around. A personal
+ * best is the counterweight: it can only ever be beaten by you, so it stays
+ * motivating for the 90% who will never see the podium.
+ *
+ * Each record carries the DATE it happened, not just the number. "1,240 HP" is
+ * a statistic; "1,240 HP — March, the month you started running" is a memory,
+ * and memory is what people come back for.
+ */
+export interface PersonalRecord {
+  key: string;
+  label: string;
+  icon: string;
+  value: string;
+  /** Human date. Deliberately not an ISO string — this is display text. */
+  when: string;
+  /** Set within the last 30 days, so the UI can mark it as fresh. */
+  isRecent?: boolean;
+}
+
+export const PERSONAL_RECORDS: PersonalRecord[] = [
+  { key: 'best_day', label: 'Best day', icon: '⚡', value: '118 HP', when: '12 July 2026' },
+  { key: 'best_month', label: 'Best month', icon: '📅', value: '1,840 HP', when: 'July 2026' },
+  {
+    key: 'longest_streak',
+    label: 'Longest streak',
+    icon: '🔥',
+    value: `${STREAK.longest} days`,
+    when: 'Apr – May 2026',
+  },
+  { key: 'most_steps', label: 'Most steps in a day', icon: '👣', value: '28,412', when: '9 June 2026' },
+  { key: 'best_week', label: 'Best week', icon: '🗓️', value: '612 HP', when: 'Week of 6 July' },
+  {
+    key: 'perfect_days',
+    label: 'Perfect days in a month',
+    icon: '🎯',
+    value: '26 days',
+    when: 'July 2026',
+    isRecent: true,
+  },
+];
+
+// ══════════════════════ STATS BY RANGE ══════════════════════
+
+/**
+ * Steps, distance and active days over three windows.
+ *
+ * The range toggle is lifted straight from Strava, where it's among the most-
+ * used controls on the profile — because "am I doing more than I used to" is
+ * the question a profile page actually gets opened to answer, and a single
+ * all-time number can't answer it. All-time only ever goes up, so on its own
+ * it flatters everyone equally and tells nobody anything.
+ */
+export type StatRange = 'month' | 'year' | 'all';
+
+export const STAT_RANGE_LABELS: Record<StatRange, string> = {
+  month: 'This month',
+  year: 'This year',
+  all: 'All time',
+};
+
+export interface RangeStats {
+  steps: number;
+  distanceKm: number;
+  activeDays: number;
+  hp: number;
+  /** Percent change vs the previous equivalent window. Null for all-time. */
+  deltaPct: number | null;
+}
+
+/**
+ * Month-by-month history, GENERATED from the same engine the app scores with.
+ *
+ * These used to be eight hand-typed literals summing to 10,740 while YEAR_HP
+ * said 9,840 — a contradiction the comment above RANGE_STATS explicitly warned
+ * about while sitting directly on top of the data that had it. Generating them
+ * and deriving YEAR_HP from the sum makes that class of drift impossible.
+ *
+ * Shape: a user building a habit through the year — climbing months, a dip in
+ * April, and the current month partial because it is only the 16th.
+ */
+const MONTH_SHAPE: { label: string; activeDays: number; streak: number; steps: number }[] = [
+  { label: 'Jan', activeDays: 11, streak: 4, steps: 6200 },
+  { label: 'Feb', activeDays: 14, streak: 6, steps: 6800 },
+  { label: 'Mar', activeDays: 17, streak: 9, steps: 7400 },
+  { label: 'Apr', activeDays: 13, streak: 5, steps: 7000 },
+  { label: 'May', activeDays: 20, streak: 12, steps: 8200 },
+  { label: 'Jun', activeDays: 22, streak: 15, steps: 8600 },
+  { label: 'Jul', activeDays: 24, streak: 19, steps: 9100 },
+  { label: 'Aug', activeDays: 12, streak: 12, steps: 9000 }, // partial — 16 days in
+];
+
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
+
+export const MONTH_HISTORY: MonthHistoryEntry[] = (() => {
+  let running = 0;
+  const rows = MONTH_SHAPE.map((m, i) => {
+    const days = MONTH_LENGTHS[i];
+    const dailyTotals = Array.from({ length: days }, (_, d) => {
+      const active = d < m.activeDays;
+      const steps = active ? m.steps : Math.round(m.steps * 0.2);
+      return scoreDay({
+        steps,
+        target: MY_DAILY_TARGET,
+        sleepConsistency: 60 + i * 4,
+        mealsLogged: active ? 2 : 1,
+      }).total;
+    });
+
+    const month = scoreMonth({
+      dailyTotals,
+      activeDays: m.activeDays,
+      streakDays: m.streak,
+      // Modest, believable extras for a non-athlete.
+      activityBonusHp: i >= 4 ? 60 : 20,
+      clanBonusHp: i >= 5 ? 40 : 0,
+    });
+
+    const before = running;
+    running += month.total;
+    return {
+      month: `2026-${String(i + 1).padStart(2, '0')}`,
+      label: m.label,
+      hp: month.total,
+      tier: tierFor(running).key,
+      reachedTier: tierFor(running).key !== tierFor(before).key,
+    } as MonthHistoryEntry;
+  });
+  // Newest first, the order the profile renders.
+  return rows.reverse();
+})();
+
+/** The year total IS the sum of the months. It cannot drift from them. */
+export const YEAR_HP_DERIVED = MONTH_HISTORY.reduce((s, m) => s + m.hp, 0);
+export const MONTH_HP_DERIVED = MONTH_HISTORY[0].hp;
+
+/**
+ * The current user's tier state.
+ *
+ * These lived in tiers.ts as hand-typed literals (`YEAR_HP = 9840`), which put
+ * mock state inside a pure logic module and — worse — meant the tier shown in
+ * the app was computed from a number nobody had checked against the scoring
+ * engine. They are now derived from the generated month history, so the tier
+ * bar, the profile chart and the leaderboard cannot disagree.
+ */
+export const YEAR_HP = YEAR_HP_DERIVED;
+export const MONTH_HP = MONTH_HP_DERIVED;
+export const MY_TIER = tierFor(YEAR_HP);
+export const MY_NEXT_TIER = nextTier(YEAR_HP);
+export const MY_TIER_PROGRESS = tierProgress(YEAR_HP);
+
+/**
+ * HP figures here are NOT independent numbers — they're the same quantities the
+ * tier and the ledger already use, referenced rather than retyped. A profile
+ * that says 10,740 this year while the tier bar is computed from 9,840 is the
+ * kind of quiet contradiction users notice and can't unsee.
+ */
+const RANGE_STATS: Record<StatRange, RangeStats> = {
+  month: { steps: 218_400, distanceKm: 162, activeDays: 14, hp: MONTH_HP_DERIVED, deltaPct: 12 },
+  year: { steps: 2_940_600, distanceKm: 2_186, activeDays: 168, hp: YEAR_HP_DERIVED, deltaPct: 31 },
+  all: {
+    steps: LIFETIME_STATS.totalSteps,
+    distanceKm: LIFETIME_STATS.totalDistanceKm,
+    activeDays: LIFETIME_STATS.totalDaysActive,
+    hp: LIFETIME_HP,
+    deltaPct: null,
+  },
+};
+
+export function statsFor(range: StatRange): RangeStats {
+  return RANGE_STATS[range];
+}
+
+
+
+/** @deprecated Renamed — no leagues or divisions any more. */
+export const SEASON_HISTORY = MONTH_HISTORY;
+
+// ══════════════════════ FRIENDS & FAMILY ══════════════════════
+
+/**
+ * Your own zone. Phase 2 reads this from the device; hardcoding it here keeps
+ * the mock deterministic, and IST is deliberately an awkward one to compare
+ * against — the half-hour offset breaks any code that assumed whole hours.
+ */
+export const MY_TIME_ZONE = 'Asia/Kolkata';
+
+/**
+ * Mock friends, spread across zones ON PURPOSE.
+ *
+ * Toronto is behind IST, Auckland is ahead, Dubai is a half-hour-relative
+ * offset, and London drifts by an hour twice a year. If the timezone handling
+ * is wrong, this data makes it wrong *visibly* — the Toronto card will show an
+ * empty ring at your bedtime and the Auckland card will already be on tomorrow.
+ * A mock set that's all one zone would hide exactly the bug worth catching.
+ */
+export const FRIEND_LINKS: FriendLink[] = [
+  {
+    id: 'fl1',
+    nickname: 'Amma',
+    avatar: '🧘',
+    state: 'linked',
+    kinship: 'family',
+    timeZone: 'America/Toronto',
+    place: 'Toronto',
+    today: health(31, 4, 12),
+    targetToday: 78,
+    currentStreak: 34,
+    perfectDays: 14,
+    daysElapsed: 16,
+    cheersSentToday: 0,
+  },
+  {
+    id: 'fl2',
+    nickname: 'GoldenHour',
+    avatar: '🚶',
+    state: 'linked',
+    kinship: 'family',
+    timeZone: 'Asia/Kolkata',
+    place: 'Chennai',
+    today: health(54, 8, 18),
+    targetToday: 84,
+    currentStreak: 12,
+    perfectDays: 11,
+    daysElapsed: 16,
+    cheersSentToday: 1,
+  },
+  {
+    id: 'fl3',
+    nickname: 'NorthPeak',
+    avatar: '🏔️',
+    state: 'linked',
+    kinship: 'friend',
+    timeZone: 'Europe/London',
+    place: 'London',
+    today: health(66, 10, 20),
+    targetToday: 96,
+    currentStreak: 21,
+    perfectDays: 13,
+    daysElapsed: 16,
+    cheersSentToday: 0,
+  },
+  {
+    id: 'fl4',
+    nickname: 'FreeWheel',
+    avatar: '🚴',
+    state: 'linked',
+    kinship: 'friend',
+    timeZone: 'Pacific/Auckland',
+    place: 'Auckland',
+    today: health(88, 10, 20),
+    targetToday: 100,
+    currentStreak: 9,
+    perfectDays: 9,
+    daysElapsed: 16,
+    cheersSentToday: 3,
+  },
+  {
+    id: 'fl5',
+    nickname: 'SaltFlat',
+    avatar: '🏊',
+    state: 'linked',
+    kinship: 'friend',
+    timeZone: 'Asia/Dubai',
+    place: 'Dubai',
+    today: health(42, 6, 15),
+    targetToday: 92,
+    currentStreak: 4,
+    perfectDays: 7,
+    daysElapsed: 16,
+    cheersSentToday: 0,
+  },
+  {
+    id: 'fl6',
+    nickname: 'RiverBend',
+    avatar: '🥾',
+    state: 'invite_received',
+    kinship: 'friend',
+    timeZone: 'Asia/Singapore',
+    place: 'Singapore',
+    today: health(0, 0, 0),
+    targetToday: 90,
+    currentStreak: 0,
+    perfectDays: 0,
+    daysElapsed: 16,
+    cheersSentToday: 0,
+  },
+  {
+    id: 'fl7',
+    nickname: 'StoneStep',
+    avatar: '🦊',
+    state: 'invite_sent',
+    kinship: 'friend',
+    timeZone: 'America/New_York',
+    place: 'New York',
+    today: health(0, 0, 0),
+    targetToday: 88,
+    currentStreak: 0,
+    perfectDays: 0,
+    daysElapsed: 16,
+    cheersSentToday: 0,
+  },
+];

@@ -1,0 +1,203 @@
+import { useMemo, useState } from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import Animated, { LinearTransition } from 'react-native-reanimated';
+import { radii, spacing, typography } from '../theme/theme';
+import { Palette } from '../theme/palettes';
+import { useTheme } from '../theme/ThemeContext';
+
+export type ChartScale = 'day' | 'week' | 'month';
+
+export interface ChartPoint {
+  label: string;
+  value: number;
+  /** Portion of the value attributable to a recorded session. */
+  accentValue?: number;
+  /** Shown in the detail strip when the bar is selected. */
+  detail?: string;
+}
+
+const SCALES: { label: string; value: ChartScale }[] = [
+  { label: 'Day', value: 'day' },
+  { label: 'Week', value: 'week' },
+  { label: 'Month', value: 'month' },
+];
+
+/**
+ * Bar chart you can drill into.
+ *
+ * Two interactions, both discoverable without instruction:
+ *   - tap a scale chip to switch day / week / month
+ *   - tap a bar to select it; the detail strip above updates
+ *
+ * Selection replaces the usual wall of summary numbers — the screen shows one
+ * number at a time, and the user chooses which.
+ */
+
+/** 180ms, matching the old config. No `.easing()` — see Collapsible.tsx. */
+const BAR_LAYOUT = LinearTransition.duration(180);
+
+/** Colour follows the clock; layout and type stay static. */
+function useStyles() {
+  const c = useTheme();
+  return useMemo(() => makeStyles(c), [c]);
+}
+
+export function InteractiveChart({
+  data,
+  color: colorProp,
+  accentColor,
+  scale,
+  onScaleChange,
+  unit = '',
+  height = 140,
+}: {
+  data: Record<ChartScale, ChartPoint[]>;
+  color?: string;
+  accentColor?: string;
+  scale: ChartScale;
+  onScaleChange: (s: ChartScale) => void;
+  unit?: string;
+  height?: number;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+  const color = colorProp ?? c.move;
+  const points = data[scale];
+  const [selected, setSelected] = useState<number | null>(null);
+
+  const max = useMemo(() => Math.max(...points.map((p) => p.value), 1), [points]);
+  const total = useMemo(() => points.reduce((s, p) => s + p.value, 0), [points]);
+  const avg = Math.round(total / Math.max(1, points.filter((p) => p.value > 0).length));
+
+  const active = selected !== null ? points[selected] : null;
+
+  const pickScale = (s: ChartScale) => {
+    setSelected(null);
+    onScaleChange(s);
+  };
+
+  return (
+    <View>
+      <View style={styles.headRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.bigValue, { color }]}>
+            {(active ? active.value : avg).toLocaleString()}
+            <Text style={styles.unit}> {unit}</Text>
+          </Text>
+          <Text style={styles.bigLabel}>
+            {active ? active.detail ?? active.label : `average per ${scaleNoun(scale)}`}
+          </Text>
+        </View>
+
+        <View style={styles.scaleRow}>
+          {SCALES.map((s) => (
+            <TouchableOpacity
+              key={s.value}
+              onPress={() => pickScale(s.value)}
+              style={[styles.scaleChip, scale === s.value && { backgroundColor: color }]}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.scaleText,
+                  scale === s.value && { color: c.bg },
+                ]}
+              >
+                {s.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      <View style={[styles.chart, { height }]}>
+        {points.map((p, i) => {
+          const h = Math.max(4, (p.value / max) * height);
+          const accentH = p.accentValue ? Math.max(3, (p.accentValue / max) * height) : 0;
+          const isSel = selected === i;
+          return (
+            <TouchableOpacity
+              key={i}
+              style={styles.barSlot}
+              activeOpacity={0.7}
+              onPress={() => setSelected(isSel ? null : i)}
+            >
+              <Animated.View
+                layout={BAR_LAYOUT}
+                style={[
+                  styles.bar,
+                  {
+                    height: h,
+                    backgroundColor: p.value === 0 ? c.neutral : color,
+                    opacity: selected === null || isSel ? 1 : 0.32,
+                  },
+                ]}
+              >
+                {accentH > 0 && (
+                  <View
+                    style={[
+                      styles.barAccent,
+                      { height: accentH, backgroundColor: accentColor ?? c.sweat },
+                    ]}
+                  />
+                )}
+              </Animated.View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.axis}>
+        {points.map((p, i) => (
+          <Text
+            key={i}
+            style={[styles.axisLabel, selected === i && { color: c.text }]}
+            numberOfLines={1}
+          >
+            {points.length > 12 && i % 3 !== 0 ? '' : p.label}
+          </Text>
+        ))}
+      </View>
+
+      <Text style={styles.hint}>
+        {active ? 'Tap again to clear' : 'Tap a bar for that ' + scaleNoun(scale)}
+      </Text>
+    </View>
+  );
+}
+
+function scaleNoun(s: ChartScale) {
+  return s === 'day' ? 'hour' : s === 'week' ? 'day' : 'day';
+}
+
+const makeStyles = (colors: Palette) =>
+  StyleSheet.create({
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.lg },
+  bigValue: { ...typography.h1 },
+  unit: { ...typography.caption, color: colors.textDim },
+  bigLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+
+  scaleRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radii.pill,
+    padding: 3,
+    gap: 2,
+  },
+  scaleChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+  },
+  scaleText: { ...typography.tiny, color: colors.textDim },
+
+  chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  barSlot: { flex: 1, justifyContent: 'flex-end' },
+  bar: { borderRadius: 4, overflow: 'hidden', justifyContent: 'flex-start' },
+  barAccent: { width: '100%', borderRadius: 4 },
+
+  axis: { flexDirection: 'row', gap: 3, marginTop: spacing.sm },
+  axisLabel: { ...typography.tiny, color: colors.textFaint, flex: 1, textAlign: 'center', fontSize: 9 },
+
+  hint: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md, textAlign: 'center' },
+});

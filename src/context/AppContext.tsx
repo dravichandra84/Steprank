@@ -1,0 +1,85 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { UserProfile } from '../types';
+import { CURRENT_USER } from '../data/mockData';
+import { secureGet, secureSet, secureRemove } from '../lib/secureStorage';
+
+const STORAGE_KEY = 'steprank.profile.v1';
+/** Where the profile used to live, before storage moved to the Keychain/Keystore. */
+const LEGACY_PLAINTEXT_KEY = 'steprank.profile.v1';
+
+interface AppContextValue {
+  profile: UserProfile | null;
+  isLoading: boolean;
+  completeOnboarding: (profile: UserProfile) => Promise<void>;
+  updateProfile: (patch: Partial<UserProfile>) => Promise<void>;
+  /** Overwrites the local profile wholesale — used when restoring from a Google Drive backup. */
+  restoreProfile: (profile: UserProfile) => Promise<void>;
+  resetOnboarding: () => Promise<void>;
+}
+
+const AppContext = createContext<AppContextValue | undefined>(undefined);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await secureGet(STORAGE_KEY);
+        if (raw) {
+          setProfile(JSON.parse(raw));
+          return;
+        }
+        // One-time migration: earlier builds stored the profile as plain
+        // JSON in AsyncStorage. Pick it up once, move it into secure
+        // storage, then stop touching the old key.
+        const legacy = await AsyncStorage.getItem(LEGACY_PLAINTEXT_KEY);
+        if (legacy) {
+          setProfile(JSON.parse(legacy));
+          await secureSet(STORAGE_KEY, legacy);
+          await AsyncStorage.removeItem(LEGACY_PLAINTEXT_KEY);
+        }
+      } finally {
+        setIsLoading(false);
+      }
+    })();
+  }, []);
+
+  const completeOnboarding = async (newProfile: UserProfile) => {
+    setProfile(newProfile);
+    await secureSet(STORAGE_KEY, JSON.stringify(newProfile));
+  };
+
+  const updateProfile = async (patch: Partial<UserProfile>) => {
+    setProfile((prev) => {
+      const next = { ...(prev ?? CURRENT_USER), ...patch };
+      secureSet(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const restoreProfile = async (restored: UserProfile) => {
+    setProfile(restored);
+    await secureSet(STORAGE_KEY, JSON.stringify(restored));
+  };
+
+  const resetOnboarding = async () => {
+    setProfile(null);
+    await secureRemove(STORAGE_KEY);
+  };
+
+  const value = useMemo(
+    () => ({ profile, isLoading, completeOnboarding, updateProfile, restoreProfile, resetOnboarding }),
+    [profile, isLoading]
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
+}

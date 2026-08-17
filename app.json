@@ -1,15 +1,18 @@
 {
   "expo": {
-    "name": "steprank",
+    "name": "StepRank",
     "slug": "steprank",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
+    "scheme": "steprank",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.steprank.app"
     },
     "android": {
+      "package": "com.steprank.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
