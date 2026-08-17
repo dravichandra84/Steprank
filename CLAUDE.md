@@ -1,1 +1,131 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Repo layout
+
+This directory is the Expo app and the git repository. The design docs live in
+`docs/` **inside the repo, deliberately** — they used to sit in the parent
+workspace folder, which was not version-controlled, and they drifted badly out
+of step with the code as a result (the tier ladder was renamed in the code and
+in two of three docs). Docs and code now travel together and are reviewed in
+the same commit. Do not move them back out.
+
+- `docs/SPEC.md` — what to build: one-sentence pitch, phased build plan, Phase 1 screen list, explicit out-of-scope list. Read this first for any product/feature question.
+- `docs/PRODUCT-NOTES.md` — why: gamification rationale, anti-cheat plan, locked decisions, open questions. Companion to `docs/SPEC.md` — read both before making product judgment calls.
+- `docs/app-roadmap.md` — general guide on shipping this app to the iOS/Android stores (tooling, EAS builds, store requirements). Not app-specific logic.
+- `scripts/simulate.ts` — runs a year of scoring for four user archetypes through the real functions. `npm run simulate`.
+
+**StepRank in one sentence**: a gamified fitness app where people compete on step-count leaderboards within their geographic area (pincode), earning streaks, badges, and rewards for consistency as much as raw volume.
+
+**Current phase**: Phase 1 — UI/UX only, entirely mock data, no backend, no accounts, no real watch sync (see docs/SPEC.md's phase breakdown). Don't add real auth, network calls, or backend integration unless explicitly asked — it's out of scope until Phase 2.
+
+**Named exception**: Google Drive backup/restore (`src/lib/googleDrive.ts`) was explicitly requested and is real, not mocked — it does make network calls. It's deliberately narrow: OAuth to the user's own Drive with `drive.file` scope (the app can only see files it created), backing up only `UserProfile` (the one thing that's actually persisted), on native platforms only. This is not a precedent for adding other backend features unprompted — it's user-owned storage, not "our backend." Requires a one-time EAS development build to work (Google no longer allows sign-in from Expo Go); see `GOOGLE_DRIVE_SETUP.md`.
+
+## Commands
+
+All commands run from the repo root:
+
+```
+npm run web       # start Expo dev server, web target
+npm run ios       # start Expo dev server, iOS simulator
+npm run android   # start Expo dev server, Android emulator/device
+npm start         # start Expo dev server, pick platform interactively
+```
+
+There is no lint or test script. To typecheck: `npx tsc --noEmit`. There is no
+test suite, but `npm run simulate` asserts the scoring invariants and is the
+closest thing to one — run it after touching any scoring constant.
+
+## Before writing any Expo code
+
+`AGENTS.md` (imported by `CLAUDE.md` via `@AGENTS.md`) flags that Expo has changed significantly from older training data: **read the versioned docs at https://docs.expo.dev/versions/v57.0.0/ before writing Expo-specific code.** This project pins Expo ~57 / React Native 0.86 / React 19.2 — don't assume APIs from older Expo/RN versions still apply.
+
+## Architecture
+
+### Navigation (`src/navigation/`)
+
+Nested React Navigation stacks, typed via `src/navigation/types.ts`:
+
+- `RootNavigator` — switches between `Onboarding` and `Main` based on whether `AppContext` has a loaded `profile`. This is the only gate on onboarding; there's no separate auth state.
+- `MainTabs` — bottom tabs, in order: `Today`, `Session`, **`Leaderboard`** (centre — it's the showcase, keep it there), `Clan`, `ProfileStack`.
+- `BadgesNavigator` / `ProfileNavigator` — native stacks nested inside their respective tabs (list → detail, home → settings).
+
+When adding a screen, add its param type to `src/navigation/types.ts` first, then wire it into the relevant stack/tab navigator.
+
+### State (`src/context/AppContext.tsx`)
+
+Single React Context (`AppProvider`/`useApp`) holds the only piece of persisted state in the app: `UserProfile`. It's persisted under key `steprank.profile.v1` via `src/lib/secureStorage.ts` — Keychain/Keystore on iOS/Android (via `expo-secure-store`), AsyncStorage fallback on web. A one-time migration on load picks up profiles saved by older builds that used plain `AsyncStorage` directly. A `null` profile means onboarding hasn't been completed — this is what `RootNavigator` checks. Everything else (leaderboards, badges, streaks, league info) is *not* in context — it's static/generated mock data imported directly by screens.
+
+### Google Drive backup (`src/lib/googleDrive.ts`)
+
+Optional, native-only, user-initiated from Settings → Backup & sync. OAuth (PKCE, via `expo-auth-session`) to the user's own Google Drive, scoped to `drive.file` only. Backs up/restores the `UserProfile` JSON as a single visible file (`steprank-backup.json`) in the user's Drive — not the hidden `appDataFolder`, so the user can see what's stored. Tokens live in `secureStorage`, never in plain AsyncStorage. Needs real OAuth client IDs (currently blank placeholders) and an EAS development build before it does anything — see `GOOGLE_DRIVE_SETUP.md`.
+
+### Scoring: one currency, one economy (`src/data/scoring.ts`)
+
+**`src/data/scoring.ts` is the single source of truth** for day, month and year. Nothing else may define a pillar weight, point budget, cap or multiplier.
+
+**Health Points = Heart + Mind + Soul** is the app's only currency — no XP, no second score. Same points, three windows: the month drives leaderboards and resets on the 1st; the year drives the tier and resets 1 January; lifetime is kept in the device ledger. `communityHealth()` sums a clan's members and ranks on per-member average, since clans cap at 50.
+
+```
+DAY    heart = min(140, 70 x steps/target)   linear, never decays
+       mind  = 0-20  bedtime consistency, never duration
+       soul  = 0-10  in-app meal photos, 5 each
+       day   = min(dailyCap 150, heart + mind + soul)
+
+MONTH  (sum of days x consistency multiplier) + activity + badge + clan bonuses
+YEAR   sum of months -> tier
+```
+
+**Tiers are the only progression system** (`src/data/tiers.ts`): Rookie / Regular / Rare / Epic / Mythic, at 0 / 8,000 / 18,000 / 45,000 / 90,000 year HP. No leagues, divisions, numbered levels or promotion zones. Thresholds are identical across age bands on purpose; don't make them age-specific.
+
+**Thresholds are derived, not guessed.** `npm run simulate` runs a year for four archetypes through the real scoring functions and prints where each lands (Casual→Rare, Committed→Epic, Athlete and Professional→Mythic). Re-run it after changing any scoring constant — it also asserts the invariants below.
+
+`ageTargets.ts` holds the ideal-day algorithm. Key invariants — don't break these without reading docs/PRODUCT-NOTES.md:
+
+- **A perfect day is 100 points in every age band.** Age changes the target, never what a good day is worth. Scoring raw volume instead makes older users uncompetitive and the bands cosmetic.
+- **More movement NEVER scores less.** Heart is linear and monotonic. There used to be an inverted-U that decayed past 1.25x target; it meant a 40k/day professional scored below a 12k/day office worker, and the `personalisedTarget()` written to rescue athletes capped at 1.46x the age baseline so it never actually did. Both are gone. The simulation asserts monotonicity — if you reintroduce a decay curve, that check fails.
+- **The daily cap is the only bound, and it is load-bearing twice.** `dailyTargetFor().dailyCap` (1.5x a perfect day = 150) stops unlimited volume paying unlimited points AND removes the payoff for spoofing — a faked 100k-step day is worth exactly the same as a real 15k one. Removing it removes an anti-fraud control, not just a fitness one.
+- **Heart alone can't fill a day** (`HEART_CAP` 140 of a 150 cap), so Mind and Soul stay worth chasing and the three-pillar design isn't decorative.
+- **The multiplier applies to earned days only, never to bonuses** — otherwise a 2x month turns the 600 activity ceiling into 1,200 and the ceiling stops meaning anything.
+- **BMI only ever lowers a step target, never raises one, and is never displayed.** No BMI number, category, or judgment reaches the UI. Fitness-app tracking is linked to disordered eating; our gamification is the implicated mechanism.
+- **Sleep is scored on consistency, never duration**, at every age. The hour ranges are guidance text only.
+- **`MIN_SIGNUP_AGE = 18`.** The 10-17 band is modelled but blocked — India's DPDP Act requires verifiable parental consent for under-18s and bans tracking/profiling of children. Changing the constant alone is a compliance problem, not a feature flag.
+
+### Mock data (`src/data/mockData.ts`)
+
+The sole data source for Phase 1 — there is no API layer. Leaderboards are generated deterministically (seeded `mulberry32` PRNG) so data is stable across reloads within a run but not persisted. Key exports: `LEAGUE_LEADERBOARDS` / `AREA_LEADERBOARDS` (keyed by `Period`), `IMPROVEMENT_BOARD`, `BADGES`, `STREAK`, `LEAGUE_INFO`, `LIFETIME_STATS`, `SEASON_HISTORY`, `percentileFor()`.
+
+When generating mock leaderboard entries, keep the user mid-pack, not top-ranked — docs/SPEC.md calls this out explicitly: designing against fake data where the user is #1 hides the retention problem the whole gamification design (leagues, improvement board, percentile framing) exists to solve.
+
+### Theme & shared UI (`src/theme/theme.ts`, `src/components/ui.tsx`)
+
+Dark-only theme (`userInterfaceStyle: dark` in `app.json`) with flat exported objects: `colors`, `spacing`, `radii`, `typography`. Screens compose shared primitives from `ui.tsx` (`ScreenContainer`, `Card`, `SectionTitle`, `ProgressBar`, `Avatar`, `SegmentedControl`, `Pill`) rather than styling raw `View`/`Text` — follow this pattern for new screens rather than hand-rolling layout primitives.
+
+### Types (`src/types/index.ts`)
+
+Central domain types (`UserProfile`, `LeaderboardEntry`, `LeagueInfo`, `StreakInfo`, `BadgeDef`, etc.) used across mock data, context, and screens. Update here first when changing the data shape.
+
+## Product mechanics worth knowing when touching gamification screens
+
+These are defined in detail in docs/SPEC.md / docs/PRODUCT-NOTES.md — summarized because they affect how screens should behave:
+
+- **Tiers**: Rookie → Regular → Rare → Epic → Mythic on year-to-date HP; shown on every leaderboard row. The only ladder. Shares its vocabulary with badge rarity on purpose.
+- **Clans** (`src/data/community.ts`) — circles are deleted; the clan is the only group. Types still say `Community`, the UI says Clan via `CLAN_WORD`. Exactly one per person, bound to one pincode, 50-member cap, 14-day switch cooldown. Roles: **owner** (creator, unremovable, sole appointer of admins) → **admin** (invite, remove members, create events; deliberately cannot remove other admins) → **member**. Events carry `openTo: 'community' | 'nearby'` — that replaced the old alliance handshake. Exactly one `ALL_CLANS` entry has `isMine`.
+
+**Clan Points are cumulative**, not averaged — `clanPoints = sum of members' monthly HP`. The 50-cap bounds the size advantage and it gives clans a reason to recruit. `avgHp` is kept alongside so small active clans can still show they punch above their weight. `communityScore()` (per-member) still divides by *peak* monthly roster so admins can't boost standing by purging low scorers.
+
+**Leaderboard structure** (`LeaderboardScreen.tsx`): opens with the two ranks (you + your clan), then your HP broken into Heart/Mind/Soul, then the individual board defaulting to your area + age band with pickers, then All Stars (all areas, all ages), then the clan board (one board, no filters).
+- **Subscription** (`src/data/subscription.ts`): provisioned but off (`FREE_FOR_EVERYONE = true`). Hard rule — money never buys points, tier, rank, prize eligibility or extra communities. Plus sells depth and a member kit. Merch is **included with every subscription, never awarded by ranking** — ranking subscribers for goods is paid entry to a prize competition (Prize Competitions Act). Founding-member scarcity is by join order, never performance.
+- **Streaks**: consecutive days hitting goal, with earnable freeze days. A missed day should never read as a harsh failure state — rest days are neutral, not red (`isRestDay` in `StreakInfo.last7Days`).
+- **Improvement board**: parallel leaderboard ranked by % above the user's own 30-day average, independent of raw step volume.
+- **Percentile framing**: leaderboards should surface "top N%" alongside raw rank (`percentileFor()`), since raw rank alone reads as failure for most users.
+- **Badges** (`src/data/badges.ts`, 83 total): three axes — rarity (rookie→mythic), scope (individual/community), pillar (heart/soul/mind/all). Activity ladders cover yoga, dance, strength, swim, and every race distance to Ironman.
+- **Multiplier** (`src/data/multiplier.ts`): one number = 1 + activeBonus(max 0.30) + streakBonus(max 0.70), capped 2.0x, resets monthly. Streak must stay worth more than active days — that ratio is the design, not a tuning knob.
+- **Activity bonuses** (`src/data/activities.ts`): per-activity monthly caps plus a 600 HP/month overall ceiling. For endurance events the cap *is* the health advice. Capped-out activities still count as movement; only the bonus stops. Every activity requires named watch signals — nothing self-reported.
+- **Daily cap**: enforced in `scoreDay()` via `dailyTargetFor().dailyCap` (1.5x the ideal day) rather than a flat 25k — both an anti-overexertion and anti-cheat guardrail. It was declared but read by nothing for most of Phase 1.
+- **Age bands**: leaderboards split by band as well as zone (`zonePeopleByBand`, `myAgeBandRank`). Signup is 18+, so `youth` never appears as a filter option.
+
+Cash prizes and payments are explicitly blocked pending legal review — don't build payment flows without being asked.
+
 @AGENTS.md
