@@ -1043,3 +1043,31 @@ export const BADGE_STATS = {
     (a, b) => b.progress / b.target - a.progress / a.target
   )[0],
 };
+
+
+/**
+ * Badges earned but not yet celebrated, newest first.
+ *
+ * ── HOW A FIRST RUN AVOIDS 29 POPUPS ──────────────────────────────────────
+ * An existing profile has 29 earned badges and an empty `seen` list, so a
+ * naive diff would queue 29 celebrations. A backlog is not a celebration, so
+ * the caller shows only the FIRST of these and marks the rest seen silently.
+ * From then on the list holds at most the one badge that actually just
+ * crossed its target, which is the case this exists for.
+ *
+ * Sorted newest-first by `earnedOn` so the one badge that does get shown is
+ * the most recent, not an arbitrary one.
+ */
+export function unseenEarnedBadges(seen: string[] = []): Badge[] {
+  const seenSet = new Set(seen);
+  return BADGES.filter((b) => b.earned && !seenSet.has(b.id)).sort(
+    (a, b) => earnedTime(b) - earnedTime(a)
+  );
+}
+
+/** `'14 Jan 2026'` → a sortable number. Unparseable or missing sorts oldest. */
+function earnedTime(b: Badge): number {
+  if (!b.earnedOn) return 0;
+  const t = Date.parse(b.earnedOn);
+  return Number.isNaN(t) ? 0 : t;
+}

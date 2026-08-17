@@ -48,6 +48,15 @@ export interface UserProfile {
    */
   coachEnabled?: boolean;
   /**
+   * Badge ids whose celebration has already been shown.
+   *
+   * This is what makes "celebrate when a badge is earned" real rather than a
+   * timer: the popup fires for earned badges NOT in this list, and each one is
+   * added as it is dismissed. Optional so profiles saved before it existed
+   * still load — see useNewBadges for how a first run avoids 29 popups.
+   */
+  seenBadgeIds?: string[];
+  /**
    * Birth year drives the age band and daily targets. Year only — a full date
    * of birth is more personal data than the targets actually need.
    */

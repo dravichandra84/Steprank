@@ -90,6 +90,7 @@ export function InteractiveChart({
   onScaleChange,
   unit = '',
   height = 140,
+  headline,
 }: {
   data: Record<ChartScale, ChartPoint[]>;
   color?: string;
@@ -98,6 +99,14 @@ export function InteractiveChart({
   onScaleChange: (s: ChartScale) => void;
   unit?: string;
   height?: number;
+  /**
+   * Overrides the big number when no bar is selected.
+   *
+   * The default is an average per bar, which is the right summary for steps.
+   * It is the wrong one for a 24-hour sleep view — "average minutes asleep per
+   * hour of the day" is a number nobody wants. Sleep passes a total instead.
+   */
+  headline?: (scale: ChartScale) => { value: string; label: string };
 }) {
   const c = useTheme();
   const styles = useStyles();
@@ -110,6 +119,7 @@ export function InteractiveChart({
   const avg = Math.round(total / Math.max(1, points.filter((p) => p.value > 0).length));
 
   const active = selected !== null ? points[selected] : null;
+  const override = headline?.(scale);
 
   const pickScale = (s: ChartScale) => {
     setSelected(null);
@@ -121,11 +131,15 @@ export function InteractiveChart({
       <View style={styles.headRow}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.bigValue, { color }]}>
-            {(active ? active.value : avg).toLocaleString()}
-            <Text style={styles.unit}> {unit}</Text>
+            {active ? active.value.toLocaleString() : override ? override.value : avg.toLocaleString()}
+            {(active || !override) && <Text style={styles.unit}> {unit}</Text>}
           </Text>
           <Text style={styles.bigLabel}>
-            {active ? active.detail ?? active.label : `average per ${scaleNoun(scale)}`}
+            {active
+              ? active.detail ?? active.label
+              : override
+              ? override.label
+              : `average per ${scaleNoun(scale)}`}
           </Text>
         </View>
 

@@ -1,6 +1,14 @@
 import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import { useEffect } from 'react';
+import { useIsFocused } from '@react-navigation/native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
@@ -61,18 +69,40 @@ export function PodiumSpot({
   const medal = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
   const tint = accent ?? medal;
 
+  // ── The bounce, replayed on every appearance ────────────────────────────
+  // This used to be an `entering=` animation, which fires on MOUNT only. The
+  // tab navigator keeps screens mounted, so the podium bounced once per app
+  // launch and then sat still forever after — the one time you were least
+  // likely to be looking at it. Driving it from `useIsFocused` instead means
+  // it plays every time the board comes back on screen.
+  //
+  // 1st is delayed longest so the eye lands on the winner last.
+  const delay = place === 1 ? 220 : place === 2 ? 60 : 140;
+  const rise = useSharedValue(0);
+  const focused = useIsFocused();
+
+  useEffect(() => {
+    if (!focused) {
+      rise.value = 0;
+      return;
+    }
+    rise.value = withDelay(
+      delay,
+      withSpring(1, {
+        damping: 9,      // a visible overshoot, not enough to read as a glitch
+        stiffness: 140,
+        reduceMotion: ReduceMotion.System,
+      })
+    );
+  }, [focused, delay, rise]);
+
+  const bounce = useAnimatedStyle(() => ({
+    opacity: rise.value,
+    transform: [{ translateY: (1 - rise.value) * 28 }],
+  }));
+
   return (
-    <Animated.View
-      // Springs in, and 1st arrives last so the eye lands on the winner.
-      // damping 9 is a visible bounce without the overshoot reading as a
-      // glitch. `.springify()` is unsupported on web — see Collapsible.tsx —
-      // and these boards are native surfaces in practice.
-      entering={FadeInDown.delay(place === 1 ? 220 : place === 2 ? 60 : 140)
-        .springify()
-        .damping(9)
-        .stiffness(140)}
-      style={[styles.spot, isFirst && styles.first]}
-    >
+    <Animated.View style={[styles.spot, isFirst && styles.first, bounce]}>
       <Text style={styles.medal}>{MEDALS[place - 1]}</Text>
       <View style={[styles.avatar, { borderColor: medal }, isFirst && styles.avatarFirst]}>
         <Text style={isFirst ? styles.emojiFirst : styles.emoji}>{entry.emoji}</Text>
@@ -89,11 +119,10 @@ export function PodiumSpot({
       <View
         style={[
           styles.block,
-          {
-            height: isFirst ? 34 : place === 2 ? 24 : 16,
-            backgroundColor: tint + '33',
-            borderColor: tint + '66',
-          },
+          // Solid, not a tinted wash. A translucent block over a dark
+          // background reads as a placeholder; a solid one reads as a plinth,
+          // which is the object it is meant to be.
+          { height: isFirst ? 34 : place === 2 ? 24 : 16, backgroundColor: tint },
         ]}
       />
     </Animated.View>
@@ -140,7 +169,6 @@ const makeStyles = (colors: Palette) =>
       width: '86%',
       borderTopLeftRadius: radii.sm,
       borderTopRightRadius: radii.sm,
-      borderWidth: 1,
       marginTop: spacing.sm,
     },
   });

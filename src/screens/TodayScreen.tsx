@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
@@ -34,8 +34,9 @@ import {
 } from '../data/mockData';
 import { MealCard } from '../components/MealCard';
 import { BadgeGrid } from '../components/BadgeGrid';
+import { BadgeCelebration } from '../components/BadgeCelebration';
 import { FillOpacity, fillDelay } from '../components/Fill';
-import { BADGES, BADGE_STATS, RARITY, RARITY_ORDER } from '../data/badges';
+import { BADGES, BADGE_STATS, Badge, RARITY, RARITY_ORDER, unseenEarnedBadges } from '../data/badges';
 import { CoachCard } from '../components/CoachCard';
 import { daysUntilMonthReset } from '../data/tiers';
 import { dailyTargetFor, ageFromBirthYear } from '../data/ageTargets';
@@ -60,12 +61,12 @@ function useStyles() {
 export default function TodayScreen() {
   const c = useTheme();
   const styles = useStyles();
-  const { profile } = useApp();
+  const { profile, updateProfile } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<TodayStackParamList>>();
   const goal = profile?.dailyGoal ?? 8000;
 
   const [stepScale, setStepScale] = useState<ChartScale>('day');
-  const [sleepScale, setSleepScale] = useState<ChartScale>('week');
+  const [sleepScale, setSleepScale] = useState<ChartScale>('day');
 
   const score = buildScore();
   // One multiplier, weighted toward streak over scattered active days.
@@ -110,6 +111,34 @@ export default function TodayScreen() {
     isRestDay: STREAK.last7Days[STREAK.last7Days.length - 1]?.isRestDay ?? false,
   });
   const [dismissed, setDismissed] = useState<string | null>(null);
+
+  // ── Badge celebration ───────────────────────────────────────────────────
+  // Fires for badges that are earned but not yet in `seenBadgeIds`, which is
+  // what makes this a real event rather than a timer. Only ONE is ever shown:
+  // an existing profile has 29 earned badges and no seen-list, and a backlog
+  // of 29 popups is not a celebration. The rest are marked seen silently, so
+  // from the next badge onward the queue holds exactly the one that just
+  // crossed its target.
+  const pending = unseenEarnedBadges(profile?.seenBadgeIds);
+  const [celebrating, setCelebrating] = useState<Badge | null>(null);
+  const celebrated = useRef(false);
+
+  useEffect(() => {
+    // The ref, not the dependency array, is what guarantees this runs once.
+    // `updateProfile` is rebuilt on every profile change, so this effect re-runs
+    // whenever the profile does — and its own write changes the profile. Today
+    // that terminates because the write empties `pending`, but relying on the
+    // effect's own side effect to stop the effect is one edit away from an
+    // update loop. (Forcing `pending` non-empty during testing produced exactly
+    // that: "Maximum update depth exceeded".)
+    if (celebrated.current || !profile || pending.length === 0) return;
+    celebrated.current = true;
+    setCelebrating(pending[0]);
+    // Everything unseen is recorded now rather than on dismiss — otherwise
+    // closing the app mid-celebration would replay the same badge forever.
+    updateProfile({ seenBadgeIds: BADGES.filter((b) => b.earned).map((b) => b.id) });
+  }, [profile, pending, updateProfile]);
+
 
   // Heart, Mind, Soul — the order the points are named in, everywhere.
   // The rings used to run Heart / Soul / Mind while the hero label, the
@@ -265,13 +294,26 @@ export default function TodayScreen() {
         <Collapsible
           icon={POINTS.mind.icon}
           title="Sleep"
-          value={`${SLEEP.consistencyScore}% steady`}
+          // Hours slept, not the consistency percentage. The percentage is what
+          // SCORES, but it is not what someone opening this row wants to know —
+          // "72% steady" answers a question about the month when the question
+          // is "how did I sleep". The consistency figure is still inside, next
+          // to the note explaining that it is the part that earns points.
+          value={fmtSleep(SLEEP.lastNight.totalMinutes)}
           accent={POINTS.mind.color}
         >
           <InteractiveChart
             data={SLEEP_CHART}
             scale={sleepScale}
             onScaleChange={setSleepScale}
+            headline={(s) =>
+              s === 'day'
+                ? {
+                    value: fmtSleep(SLEEP.lastNight.totalMinutes),
+                    label: `Asleep ${SLEEP.lastNight.bedtime}–${SLEEP.lastNight.wakeTime}`,
+                  }
+                : { value: fmtSleep(SLEEP.avgMinutes), label: 'average a night' }
+            }
             color={POINTS.mind.color}
             unit="min"
           />
@@ -414,6 +456,8 @@ export default function TodayScreen() {
 
       {/* Friends & family used to sit here as a strip. It moved to the Clan
           screen, where the people are — Today is about your own day. */}
+
+      <BadgeCelebration badge={celebrating} onDismiss={() => setCelebrating(null)} />
 
       <Text style={styles.footer}>
         {HEALTH.icon} {MONTH_HP.toLocaleString()} Health Points this month · resets in {daysUntilMonthReset()} days

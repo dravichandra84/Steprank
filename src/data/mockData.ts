@@ -1489,11 +1489,48 @@ export const STEP_CHART = {
   }),
 };
 
+/**
+ * Minutes asleep in each of the 24 hours of the day.
+ *
+ * The `day` scale used to be a single bar labelled "Last night" — one column
+ * on a chart, which is not a chart. A day view should show the DAY, so this
+ * walks the 24 hours and fills each with however many minutes of the night's
+ * sleep fell inside it. The result reads as a block from bedtime to wake,
+ * wrapping across midnight, which is the shape a person recognises as their
+ * own night.
+ *
+ * Derived from `bedtime` and `wakeTime` rather than typed, so it can never
+ * disagree with the 6h 52m the rest of the screen reports.
+ */
+function sleepByHour(bedtime: string, wakeTime: string): number[] {
+  const [bh, bm] = bedtime.split(':').map(Number);
+  const [wh, wm] = wakeTime.split(':').map(Number);
+  const start = bh * 60 + bm;
+  // Wake is the next morning whenever it is earlier in the clock than bedtime.
+  const end = wh * 60 + wm + (wh * 60 + wm <= start ? 24 * 60 : 0);
+
+  return Array.from({ length: 24 }, (_, hour) => {
+    let asleep = 0;
+    // Check this hour in both today's and tomorrow's frame, so a night that
+    // crosses midnight fills the small hours as well as the late ones.
+    for (const offset of [0, 24 * 60]) {
+      const from = hour * 60 + offset;
+      asleep += Math.max(0, Math.min(end, from + 60) - Math.max(start, from));
+    }
+    return asleep;
+  });
+}
+
+export const SLEEP_HOURS = sleepByHour(SLEEP.lastNight.bedtime, SLEEP.lastNight.wakeTime);
+
 export const SLEEP_CHART = {
-  day: SLEEP.last7Nights.slice(-1).map((n) => ({
-    label: 'Last night',
-    value: n.minutes,
-    detail: 'Last night',
+  day: SLEEP_HOURS.map((minutes, hour) => ({
+    label: `${hour}`,
+    value: minutes,
+    detail:
+      minutes > 0
+        ? `${String(hour).padStart(2, '0')}:00 · ${minutes} min asleep`
+        : `${String(hour).padStart(2, '0')}:00 · awake`,
   })),
   week: SLEEP.last7Nights.map((n) => ({
     label: n.day,
