@@ -18,13 +18,13 @@
  * Keep this runnable. It is the regression check for any future tuning.
  */
 
-import { dailyTargetFor, ageFromBirthYear } from '../src/data/ageTargets';
+import { dailyTargetFor, ageFromBirthYear, ageBandFor } from '../src/data/ageTargets';
 // The mock data the UI renders, so the invariants below can check it agrees
 // with the engine. Importing it here is deliberate: this script is the only
 // automated check this repo has, and mockData drift is what it kept missing.
 import {
   MY_HEALTH, MONTH_HP, YEAR_HP, LIFETIME_HP, MONTH_HISTORY,
-  TODAY_STEPS, MOVEMENT_TOTALS, ZONE_PEOPLE,
+  TODAY_STEPS, MOVEMENT_TOTALS, ZONE_PEOPLE, MY_CLAN_MEMBERS,
 } from '../src/data/mockData';
 import {
   DAILY_CAP_MULTIPLE,
@@ -37,7 +37,10 @@ import {
 } from '../src/data/scoring';
 import { TIERS, tierFor } from '../src/data/tiers';
 import { multiplierFor } from '../src/data/multiplier';
-import { ACTIVITIES, MONTHLY_BONUS_CEILING, type ActivityKind } from '../src/data/activities';
+import {
+  ACTIVITIES, MONTHLY_BONUS_CEILING, ENDURANCE_KINDS, allowanceFor,
+  type ActivityKind,
+} from '../src/data/activities';
 import { BADGE_BONUS_HP } from '../src/data/badges';
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -114,7 +117,8 @@ const ARCHETYPES: Archetype[] = [
     birthYear: 1996, heightCm: 180, weightKg: 68,
     baseSteps: 35000, variance: 0.25, activeChance: 0.97,
     sleepConsistency: 95, mealChance: 0.95,
-    // The endurance caps bite here: marathon/triathlon/ironman are 1/month.
+    // The endurance allowances bite here: marathon/triathlon/ironman are
+    // 12x a YEAR for this band, i.e. one a month and no more.
     monthlyActivities: {
       run_10k: 3, run_15k: 2, half_marathon: 2,
       marathon: 1, strength: 8, swim: 8, ride: 6,
@@ -144,11 +148,16 @@ function simulate(a: Archetype, seed = 42): YearResult {
   const age = ageFromBirthYear(a.birthYear, new Date('2026-06-15'));
   const target = dailyTargetFor(age, a.heightCm, a.weightKg);
 
-  // Activity bonus for one month, respecting each activity's own monthly cap
-  // and then the overall ceiling.
+  // Activity bonus for one month, gated by each activity's REAL allowance for
+  // this archetype's age band — not the raw `monthlyCap`. Endurance events are
+  // allowed per year, so their monthly share is limit/windowMonths; going
+  // through allowanceFor is what makes the age scaling visible in these totals
+  // instead of being quietly bypassed by the simulation.
+  const band = ageBandFor(age);
   const rawActivityBonus = Object.entries(a.monthlyActivities).reduce((sum, [kind, count]) => {
     const def = ACTIVITIES[kind as ActivityKind];
-    const claims = Math.min(count ?? 0, def.monthlyCap);
+    const { limit, windowMonths } = allowanceFor(kind as ActivityKind, band);
+    const claims = Math.min(count ?? 0, limit / windowMonths);
     return sum + claims * def.bonusHp;
   }, 0);
   const activityBonus = Math.min(rawActivityBonus, MONTHLY_BONUS_CEILING);
@@ -318,6 +327,34 @@ function checkInvariants(): { pass: boolean; lines: string[] } {
   const pct = myRank / board.length;
   ok('UI: user is mid-pack, not #1', myRank > 1 && pct > 0.2 && pct < 0.8,
      `rank ${myRank}/${board.length} (${Math.round(pct * 100)}th percentile)`);
+
+  // 9b. The clan roster shows the user beside teammates, so their row has to
+  //     be the SAME number the rest of the app shows — it was a literal 660.
+  const me = MY_CLAN_MEMBERS.find((m) => m.id === 'self')!;
+  const clanRank = [...MY_CLAN_MEMBERS].sort((a, b) => b.monthHp - a.monthHp)
+    .findIndex((m) => m.id === 'self') + 1;
+  ok('UI: clan row === leaderboard HP', me.monthHp === MY_HEALTH.total,
+     `${fmt(me.monthHp)} vs ${fmt(MY_HEALTH.total)}`);
+  ok('UI: user is mid-table in their clan',
+     clanRank > 1 && clanRank < MY_CLAN_MEMBERS.length,
+     `${clanRank} of ${MY_CLAN_MEMBERS.length}`);
+
+  // 9. Endurance age-scaling must actually bite on the ONE-per-month events.
+  //
+  //    marathon/triathlon/ironman all had monthlyCap 1, so the old
+  //    `Math.max(1, Math.floor(1 * scale))` returned 1 for every band and a
+  //    70-year-old got the same Ironman allowance as a 25-year-old. It scaled
+  //    only the two milder events, which is where the code looked correct.
+  const adultIron = allowanceFor('ironman', 'adult');
+  const seniorIron = allowanceFor('ironman', 'senior');
+  ok('endurance scales for the 1/month events',
+     seniorIron.limit < adultIron.limit,
+     `ironman: adult ${adultIron.label}, senior ${seniorIron.label}`);
+  ok('endurance never locks an age band out',
+     (['adult', 'midlife', 'mature', 'senior'] as const).every(
+       (b) => ENDURANCE_KINDS.every((k) => allowanceFor(k, b).limit >= 1)
+     ),
+     'every band keeps at least one claim');
 
   return { pass, lines };
 }

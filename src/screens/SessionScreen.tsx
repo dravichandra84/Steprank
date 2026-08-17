@@ -22,7 +22,7 @@ import {
   vo2Band,
 } from '../data/mockData';
 import { DistanceCheck, SessionType, WorkoutSession } from '../types';
-import { ACTIVITIES, ACTIVITY_ORDER, ActivityKind, monthlyCapFor } from '../data/activities';
+import { ACTIVITIES, ACTIVITY_ORDER, ActivityKind, allowanceFor } from '../data/activities';
 import { MY_AGE_BAND } from '../data/mockData';
 
 const TYPE_META: Record<SessionType, { label: string; icon: string }> = {
@@ -221,7 +221,7 @@ export default function SessionScreen() {
 
             <Text style={styles.activityNote}>
               {ACTIVITIES[activity].bonusHp
-                ? `+${ACTIVITIES[activity].bonusHp} HP bonus, up to ${monthlyCapFor(activity, MY_AGE_BAND)}× a month. ${ACTIVITIES[activity].capReason}`
+                ? `+${ACTIVITIES[activity].bonusHp} HP bonus, up to ${allowanceFor(activity, MY_AGE_BAND).label}. ${ACTIVITIES[activity].capReason}`
                 : ACTIVITIES[activity].capReason}
             </Text>
             <Text style={styles.activityNote}>
@@ -274,10 +274,15 @@ export default function SessionScreen() {
       </Card>
 
       <View style={styles.row}>
+        {/* "Session points", not "This month". This tile only counts points
+            from recorded workouts, but it was labelled "This month · 660
+            points" while the user's actual month total is 2,164 — a third
+            screen showing a fourth number for what looks like the same thing.
+            Sessions are a SUBSET of the month, and the label has to say so. */}
         <StatTile
-          label="This month"
+          label="Session points"
           value={`${SESSION_TOTALS.thisMonthPoints}`}
-          sub={`points · ${SESSION_TOTALS.thisMonthSessions} sessions`}
+          sub={`from ${SESSION_TOTALS.thisMonthSessions} workouts this month`}
           accent={c.primary}
         />
         <StatTile

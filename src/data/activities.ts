@@ -240,17 +240,67 @@ const ENDURANCE_CAP_SCALE: Record<AgeBand, number> = {
   senior: 0.5,
 };
 
-export function monthlyCapFor(kind: ActivityKind, band: AgeBand): number {
+/**
+ * Endurance allowances are counted over a YEAR, not a month.
+ *
+ * A whole-number monthly cap cannot express "less often than once a month", and
+ * that is exactly the range the age scaling needs. Marathon, triathlon and
+ * ironman all have `monthlyCap: 1`, so the old
+ * `Math.max(1, Math.floor(1 * scale))` collapsed to 1 for every band: a
+ * 70-year-old was allowed an Ironman bonus every month, identical to a
+ * 25-year-old. The scaling silently did nothing for the three events where the
+ * cap IS the health advice, and did work only for the two milder ones (15k and
+ * half-marathon, 2/month -> 1).
+ *
+ * The `Math.max(1, ...)` was not the bug so much as a patch over it. Flooring
+ * to 0 would have been worse — it locks an older user out of an event they are
+ * perfectly entitled to finish, and contradicts the rule directly above that a
+ * 60-year-old finishing a marathon earns exactly what a 25-year-old does. Only
+ * how OFTEN it repeats may change, so the window has to be long enough for
+ * "how often" to be sayable.
+ *
+ * Twelve months makes every scale factor land on a whole number with no
+ * rounding loss, and matches the tier year the user already sees reset.
+ */
+export const ENDURANCE_WINDOW_MONTHS = 12;
+
+export interface ActivityAllowance {
+  /** Times the bonus may be claimed within `windowMonths`. Never below 1. */
+  limit: number;
+  windowMonths: number;
+  /** Ready-to-render phrasing, e.g. "2x a month" or "6x a year". */
+  label: string;
+}
+
+export function allowanceFor(kind: ActivityKind, band: AgeBand): ActivityAllowance {
   const def = ACTIVITIES[kind];
-  if (!ENDURANCE_KINDS.includes(kind)) return def.monthlyCap;
-  return Math.max(1, Math.floor(def.monthlyCap * ENDURANCE_CAP_SCALE[band]));
+
+  if (!ENDURANCE_KINDS.includes(kind)) {
+    return { limit: def.monthlyCap, windowMonths: 1, label: `${def.monthlyCap}x a month` };
+  }
+
+  const perYear = def.monthlyCap * ENDURANCE_WINDOW_MONTHS * ENDURANCE_CAP_SCALE[band];
+  // Never zero: the bonus may become rare, but it is never unreachable.
+  const limit = Math.max(1, Math.round(perYear));
+  return { limit, windowMonths: ENDURANCE_WINDOW_MONTHS, label: `${limit}x a year` };
+}
+
+/**
+ * @deprecated Use `allowanceFor` — a monthly integer cannot express the
+ * endurance frequencies. Kept only so a caller that wants a rough per-month
+ * figure has one; it rounds UP, so it must not be used to gate a claim.
+ */
+export function monthlyCapFor(kind: ActivityKind, band: AgeBand): number {
+  const a = allowanceFor(kind, band);
+  return a.windowMonths === 1 ? a.limit : Math.ceil(a.limit / a.windowMonths);
 }
 
 export interface ClaimResult {
   bonusHp: number;
   counted: boolean;
   reason?: string;
-  remainingThisMonth: number;
+  /** Claims left inside the activity's own window — a month, or a year. */
+  remainingThisWindow: number;
 }
 
 /**
@@ -265,13 +315,15 @@ export interface ClaimResult {
  */
 export function claimActivity(
   kind: ActivityKind,
-  claimedThisMonth: number,
+  /** Claims already made inside this activity's own window (see allowanceFor). */
+  claimedThisWindow: number,
   band: AgeBand,
   verified: VerificationSignal[]
 ): ClaimResult {
   const def = ACTIVITIES[kind];
-  const cap = monthlyCapFor(kind, band);
-  const remaining = Math.max(0, cap - claimedThisMonth);
+  const { limit, windowMonths, label } = allowanceFor(kind, band);
+  const remaining = Math.max(0, limit - claimedThisWindow);
+  const period = windowMonths === 1 ? 'this month' : 'this year';
 
   const missing = def.requires.filter((r) => !verified.includes(r));
   if (missing.length > 0) {
@@ -279,7 +331,7 @@ export function claimActivity(
       bonusHp: 0,
       counted: false,
       reason: `Needs ${missing.join(', ')} from your watch to be verified.`,
-      remainingThisMonth: remaining,
+      remainingThisWindow: remaining,
     };
   }
 
@@ -287,12 +339,12 @@ export function claimActivity(
     return {
       bonusHp: 0,
       counted: false,
-      reason: `You've claimed ${def.name} ${cap} time${cap === 1 ? '' : 's'} this month. Your movement still counts — only the bonus is capped. ${def.capReason}`,
-      remainingThisMonth: 0,
+      reason: `You've claimed ${def.name} ${limit} time${limit === 1 ? '' : 's'} ${period} — the limit is ${label}. Your movement still counts, only the bonus is capped. ${def.capReason}`,
+      remainingThisWindow: 0,
     };
   }
 
-  return { bonusHp: def.bonusHp, counted: true, remainingThisMonth: remaining - 1 };
+  return { bonusHp: def.bonusHp, counted: true, remainingThisWindow: remaining - 1 };
 }
 
 /**

@@ -984,15 +984,21 @@ export function rarityStats(rarity: BadgeRarity) {
  * Bonus Health Points for earning a badge, by rarity.
  *
  * ── WHY THESE NUMBERS ARE SMALL ───────────────────────────────────────────
- * A perfect day is 100 HP, and the tier ladder runs to 24,000 HP a year. Badge
+ * A perfect day is 100 HP, and Mythic tier takes 90,000 HP in a year. Badge
  * bonuses have to be felt without becoming a second way to climb: if collecting
  * out-earned showing up, the app would be rewarding completionism rather than
  * health, and someone could grind badges instead of moving.
  *
  * So a Rookie badge is worth about a fifth of a good day and a Mythic one about
- * two and a half good days. Clearing the entire 95-badge set is worth roughly
- * 2,300 HP — a real boost, less than a tenth of the way to Mythic tier, and
- * only ever ONCE. Badges are recognition that happens to pay, not an income.
+ * two and a half good days. Clearing the entire 95-badge set is worth 4,180 HP
+ * — a real boost, under 5% of the way to Mythic, and only ever ONCE. Badges are
+ * recognition that happens to pay, not an income.
+ *
+ * (Both figures above were stale and flattering: this said the ladder topped
+ * out at 24,000 HP, from before the thresholds were re-derived by simulation,
+ * and that the full set paid "roughly 2,300" when it pays 4,180. Together they
+ * understated badge income as ~10% of a year's climb when it was really ~17%.
+ * `TOTAL_BADGE_HP` is computed from the table below — trust it over prose.)
  * ──────────────────────────────────────────────────────────────────────────
  */
 export const BADGE_BONUS_HP: Record<BadgeRarity, number> = {

@@ -992,16 +992,53 @@ export const MY_CLAN: Community = {
   hitGoalToday: 27,
 };
 
-/** Roster excerpt. 'self' is an admin, not the owner — the common case. */
-export const MY_CLAN_MEMBERS: CommunityMember[] = [
-  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', monthHp: 812, heart: 568, mind: 163, soul: 81, activeDays: 24 },
-  { id: 'self', name: CURRENT_USER.nickname ?? 'You', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', monthHp: 660, heart: 462, mind: 132, soul: 66, activeDays: 19 },
-  { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', monthHp: 741, heart: 519, mind: 148, soul: 74, activeDays: 22 },
-  { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', monthHp: 698, heart: 489, mind: 139, soul: 70, activeDays: 21 },
-  { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', monthHp: 512, heart: 358, mind: 103, soul: 51, activeDays: 16 },
-  { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', monthHp: 447, heart: 313, mind: 89, soul: 45, activeDays: 14 },
-  { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', monthHp: 289, heart: 202, mind: 58, soul: 29, activeDays: 9 },
+/**
+ * Roster excerpt. 'self' is an admin, not the owner — the common case.
+ *
+ * Every member's HP is expressed as a RATIO of the user's own month, for the
+ * same reason the zone board is (see ZONE_PEOPLE). These were absolute
+ * literals, and 'self' carried the same stale 660/462/132/66 that the
+ * Leaderboard used to show — so the clan roster would have kept displaying the
+ * old figure after the Leaderboard was fixed, in a list where it sits directly
+ * beside teammates for comparison.
+ *
+ * The user is deliberately 4th of 7 here: mid-table among people they can
+ * actually see, which is where the clan is supposed to pull from.
+ */
+const CLAN_ROSTER: {
+  id: string; name?: string; avatar: string;
+  role: CommunityMember['role']; joinedAt: string;
+  /** Month HP as a multiple of the user's own. */
+  ratio: number;
+  activeDays: number;
+}[] = [
+  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', ratio: 1.23, activeDays: 24 },
+  { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', ratio: 1.12, activeDays: 22 },
+  { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', ratio: 1.06, activeDays: 21 },
+  { id: 'self', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', ratio: 1, activeDays: 19 },
+  { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', ratio: 0.78, activeDays: 16 },
+  { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', ratio: 0.68, activeDays: 14 },
+  { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', ratio: 0.44, activeDays: 9 },
 ];
+
+export const MY_CLAN_MEMBERS: CommunityMember[] = CLAN_ROSTER.map((m) => {
+  // 'self' is the user, so it IS the derived breakdown, not a scaled copy.
+  const heart = m.id === 'self' ? MY_HEALTH.heart : Math.round(MY_HEALTH.heart * m.ratio);
+  const mind = m.id === 'self' ? MY_HEALTH.mind : Math.round(MY_HEALTH.mind * m.ratio);
+  const soul = m.id === 'self' ? MY_HEALTH.soul : Math.round(MY_HEALTH.soul * m.ratio);
+  return {
+    id: m.id,
+    name: m.name ?? CURRENT_USER.nickname ?? 'You',
+    avatar: m.avatar,
+    role: m.role,
+    joinedAt: m.joinedAt,
+    monthHp: heart + mind + soul,
+    heart,
+    mind,
+    soul,
+    activeDays: m.activeDays,
+  };
+});
 
 export const MY_CLAN_RANK = 3;
 
