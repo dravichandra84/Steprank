@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useTheme } from '../theme/ThemeContext';
-import TodayScreen from '../screens/TodayScreen';
+import TodayNavigator from './TodayNavigator';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import SessionScreen from '../screens/SessionScreen';
 import ClanNavigator from './ClanNavigator';
@@ -37,7 +37,8 @@ export default function MainTabs() {
         ),
       })}
     >
-      <Tab.Screen name="Today" component={TodayScreen} />
+      {/* A stack, so a badge medal can push its detail screen. */}
+      <Tab.Screen name="Today" component={TodayNavigator} options={{ title: 'Today' }} />
       <Tab.Screen name="Session" component={SessionScreen} />
       {/* Leaderboard sits dead centre — it's the showcase of the app. */}
       <Tab.Screen name="Leaderboard" component={LeaderboardScreen} />

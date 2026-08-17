@@ -39,6 +39,15 @@ export interface UserProfile {
   dailyGoal: number;
   notificationsEnabled: boolean;
   /**
+   * Whether the coach may speak on Today.
+   *
+   * Optional so profiles saved before the coach existed keep working — treat
+   * `undefined` as on. It defaults to on because a coach nobody has opted into
+   * is a coach nobody discovers; it is dismissible per-nudge and switchable off
+   * here for anyone who would rather the app said nothing.
+   */
+  coachEnabled?: boolean;
+  /**
    * Birth year drives the age band and daily targets. Year only — a full date
    * of birth is more personal data than the targets actually need.
    */

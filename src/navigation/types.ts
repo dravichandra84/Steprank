@@ -1,11 +1,21 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type MainTabParamList = {
-  Today: undefined;
+  Today: NavigatorScreenParams<TodayStackParamList>;
   Session: undefined;
   Leaderboard: undefined;
   Clan: NavigatorScreenParams<ClanStackParamList>;
   ProfileStack: NavigatorScreenParams<ProfileStackParamList>;
+};
+
+/**
+ * Today became a stack when the full badge case moved onto it from Profile.
+ * BadgeDetail moved with it: tapping a medal should push on the same stack,
+ * not jump to another tab.
+ */
+export type TodayStackParamList = {
+  TodayHome: undefined;
+  BadgeDetail: { badgeId: string };
 };
 
 /**
@@ -18,23 +28,21 @@ export type MainTabParamList = {
 export type ClanStackParamList = {
   ClanHome: undefined;
   EventDetail: { eventId: string };
+  Friends: undefined;
 };
 
 /**
- * Badges moved under Profile when the Feed tab was added — five tabs is the
- * practical ceiling before the bar gets cramped.
+ * Profile is now identity, progress and rewards — nothing else.
  *
- * Friends lives here rather than in the tab bar for the same reason, and
- * deliberately NOT under Clan: keeping the unranked social layer visually
- * separate from the ranked geographic one is what stops people reading it as a
- * second leaderboard.
+ * Badges left for the Today stack and Friends left for the Clan stack. Both
+ * moved to where the user actually acts on them: badges next to the day that
+ * earns them, people next to the group they belong to. The friends layer is
+ * still unranked and still carries no score — sitting in the Clan tab does not
+ * make it a second leaderboard, and nothing about its data changed.
  */
 export type ProfileStackParamList = {
   ProfileHome: undefined;
   Settings: undefined;
-  BadgesList: undefined;
-  BadgeDetail: { badgeId: string };
-  Friends: undefined;
 };
 
 export type RootStackParamList = {

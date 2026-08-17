@@ -27,6 +27,7 @@
  */
 
 import { Zone } from '../types';
+import { Kinship } from './friends';
 
 /**
  * User-facing name for a community. "Clan" is shorter, warmer, and — the real
@@ -120,6 +121,69 @@ export interface CommunityMember {
   soul: number;
   /** Days active this month — shown so removals are an informed decision. */
   activeDays: number;
+  /**
+   * Last month's total, so improvement is derivable rather than asserted.
+   * Without it "who is progressing well" would be a number with no arithmetic
+   * behind it, which is the class of mock data this file has spent a long time
+   * getting rid of.
+   */
+  prevMonthHp: number;
+  /**
+   * How the user describes this person: family, friend, or neither.
+   *
+   * COSMETIC ONLY, exactly as `Kinship` is on FriendLink. No mechanic reads it:
+   * it does not affect ranking, scoring, permissions, or what anyone can see.
+   * It exists so a 50-person clan can be sorted into the handful of people you
+   * actually know. If a scoring or permission rule ever keys off this, that is
+   * the line — the clan is a geographic group, not a social graph.
+   */
+  kinship?: Kinship;
+}
+
+/**
+ * Members improving fastest, as HP per day against their own last month.
+ *
+ * ── ONLY GAINS, AND ONLY THE TOP FEW ──────────────────────────────────────
+ * Same rule as the user's own momentum on Profile: a member going backwards is
+ * not surfaced. A clan feed that announces who is slipping is a shaming tool,
+ * and PRODUCT-NOTES already forbids the aggregate version of that ("Don't add
+ * per-member visibility of who did and didn't hit goal each day"). This is the
+ * positive half only.
+ *
+ * Measured per day for the same reason the user's own figure is: the current
+ * month is partial, so raw totals would rank the calendar.
+ */
+export interface ClanHighlight {
+  member: CommunityMember;
+  /** Percent improvement in HP per day on their own previous month. */
+  deltaPct: number;
+  /** One line, already phrased for display. */
+  note: string;
+}
+
+export function clanHighlights(
+  members: CommunityMember[],
+  daysThisMonth: number,
+  daysLastMonth: number,
+  limit = 3
+): ClanHighlight[] {
+  return members
+    .map((m) => {
+      const now = m.monthHp / Math.max(1, daysThisMonth);
+      const prev = m.prevMonthHp / Math.max(1, daysLastMonth);
+      const deltaPct = prev > 0 ? Math.round((now / prev - 1) * 100) : 0;
+      return { member: m, deltaPct, note: '' };
+    })
+    .filter((h) => h.deltaPct > 0)
+    .sort((a, b) => b.deltaPct - a.deltaPct)
+    .slice(0, limit)
+    .map((h) => ({
+      ...h,
+      note:
+        h.member.activeDays >= 20
+          ? `up ${h.deltaPct}% a day · ${h.member.activeDays} active days`
+          : `up ${h.deltaPct}% a day on last month`,
+    }));
 }
 
 /**

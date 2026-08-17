@@ -356,6 +356,23 @@ export default function SettingsScreen() {
         )}
       </Card>
 
+      <SectionTitle>Coach</SectionTitle>
+      <Card style={styles.rowCard}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Gentle nudges</Text>
+          <Text style={styles.hint}>
+            One suggestion on Today, or none — never a notification. Switch it off and the app
+            stays quiet.
+          </Text>
+        </View>
+        <Switch
+          value={profile?.coachEnabled ?? true}
+          onValueChange={(v) => updateProfile({ coachEnabled: v })}
+          trackColor={{ false: c.neutral, true: c.primaryDim }}
+          thumbColor={(profile?.coachEnabled ?? true) ? c.primary : '#888'}
+        />
+      </Card>
+
       <SectionTitle>Notifications</SectionTitle>
       <Card style={styles.rowCard}>
         <View style={{ flex: 1 }}>

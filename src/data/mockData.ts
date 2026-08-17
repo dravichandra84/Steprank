@@ -500,6 +500,25 @@ export const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
  * 2,164 and the Leaderboard header said 660, for the same month, in the same
  * app. Deriving the split here is what stops that from recurring.
  */
+/**
+ * Per-day variance, on its own PRNG stream.
+ *
+ * ── WHY A SEPARATE GENERATOR ──────────────────────────────────────────────
+ * Deliberately NOT the shared `rand` above. That one is mid-sequence by the
+ * time the leaderboards are built, so drawing extra numbers from it here would
+ * shift every subsequent draw and silently reshuffle every zone board. A
+ * separate seed keeps the two independent.
+ *
+ * ── WHY MEAN-PRESERVING ───────────────────────────────────────────────────
+ * The sum of two uniforms minus one is symmetric about zero, so the multiplier
+ * averages 1.0. Month totals therefore stay put and the tier thresholds — which
+ * were derived from a year of simulation — don't drift because the mock data
+ * got noisier. Variance is here to make DAYS differ from each other, not to
+ * change what a month is worth.
+ */
+const dayRand = mulberry32(7331);
+const vary = (spread: number) => 1 + (dayRand() + dayRand() - 1) * spread;
+
 const MONTHS = (() => {
   let running = 0;
   return MONTH_SHAPE.map((m, i) => {
@@ -507,18 +526,47 @@ const MONTHS = (() => {
     const pillars = { heart: 0, soul: 0, mind: 0 };
 
     let bestDay = 0;
+    let bestSteps = 0;
     let perfectDays = 0;
 
     const dailyTotals = Array.from({ length: days }, (_, d) => {
       const active = d < m.activeDays;
-      const steps = active ? m.steps : Math.round(m.steps * 0.2);
+
+      // HEART — the widest spread of the three. Real weeks have a long run and
+      // a short one; identical step counts every active day was the reason
+      // "most steps in a day" had no true peak to find.
+      const baseSteps = active ? m.steps : m.steps * 0.2;
+      const steps = Math.max(0, Math.round(baseSteps * vary(active ? 0.42 : 0.6)));
+
+      // MIND — bedtime consistency drifts around the month's baseline. Scored
+      // on consistency, never duration, so this is a percentage and it is
+      // clamped rather than allowed to go negative: a bad night costs nothing.
+      const sleepConsistency = Math.max(
+        0,
+        Math.min(100, Math.round((60 + i * 4) * vary(0.22)))
+      );
+
+      // SOUL — meals logged, 0-2. People forget. A skipped log is a normal day,
+      // never a penalty, so the floor is simply fewer points, not negative ones.
+      const mealRoll = dayRand();
+      const mealsLogged = active
+        ? mealRoll < 0.16
+          ? 1
+          : mealRoll < 0.24
+          ? 0
+          : 2
+        : mealRoll < 0.5
+        ? 1
+        : 0;
+
       const day = scoreDay({
         steps,
         target: MY_DAILY_TARGET,
-        sleepConsistency: 60 + i * 4,
-        mealsLogged: active ? 2 : 1,
+        sleepConsistency,
+        mealsLogged,
       });
       bestDay = Math.max(bestDay, day.total);
+      bestSteps = Math.max(bestSteps, steps);
       if (day.total >= MY_DAILY_TARGET.idealHealthPoints) perfectDays++;
       // Attribute the day's pillars in the proportion they were EARNED, so a
       // capped day doesn't credit pillars beyond what the cap actually paid.
@@ -553,6 +601,7 @@ const MONTHS = (() => {
       score: month,
       pillars,
       bestDay,
+      bestSteps,
       perfectDays,
     };
   });
@@ -698,6 +747,27 @@ export const MY_HEALTH: HealthBreakdown = (() => {
   }
 
   return health(heart, soul, mind);
+})();
+
+/**
+ * The same split across the whole year.
+ *
+ * Built the same way and for the same reason as MY_HEALTH: Profile shows the
+ * pillar breakdown for a chosen range, and a year figure typed by hand next to
+ * a derived month figure is precisely how the 660-vs-2,164 contradiction
+ * happened. `total` equals YEAR_HP exactly.
+ */
+export const MY_HEALTH_YEAR: HealthBreakdown = (() => {
+  let mind = 0;
+  let soul = 0;
+  for (const m of MONTHS) {
+    mind += m.pillars.mind * m.score.multiplier;
+    soul += m.pillars.soul * m.score.multiplier;
+  }
+  const roundedMind = Math.round(mind);
+  const roundedSoul = Math.round(soul);
+  // Heart absorbs the bonuses and the rounding, as it does for the month.
+  return health(YEAR_HP_DERIVED - roundedMind - roundedSoul, roundedSoul, roundedMind);
 })();
 
 /**
@@ -1088,15 +1158,24 @@ const CLAN_ROSTER: {
   role: CommunityMember['role']; joinedAt: string;
   /** Month HP as a multiple of the user's own. */
   ratio: number;
+  /**
+   * Last month's ratio. The pair is what makes per-member improvement real
+   * arithmetic instead of an assertion — see `clanHighlights`. Some are lower
+   * than `ratio` (improving), some higher (slipping), because a roster where
+   * everyone is improving would make the highlights meaningless.
+   */
+  prevRatio: number;
   activeDays: number;
+  /** Cosmetic label only — see CommunityMember.kinship. */
+  kinship?: 'family' | 'friend';
 }[] = [
-  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', ratio: 1.23, activeDays: 24 },
-  { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', ratio: 1.12, activeDays: 22 },
-  { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', ratio: 1.06, activeDays: 21 },
-  { id: 'self', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', ratio: 1, activeDays: 19 },
-  { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', ratio: 0.78, activeDays: 16 },
-  { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', ratio: 0.68, activeDays: 14 },
-  { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', ratio: 0.44, activeDays: 9 },
+  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', ratio: 1.23, prevRatio: 1.26, activeDays: 24 },
+  { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', ratio: 1.12, prevRatio: 0.94, activeDays: 22, kinship: 'friend' },
+  { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', ratio: 1.06, prevRatio: 1.02, activeDays: 21 },
+  { id: 'self', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', ratio: 1, prevRatio: 1, activeDays: 19 },
+  { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', ratio: 0.78, prevRatio: 0.55, activeDays: 16, kinship: 'family' },
+  { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', ratio: 0.68, prevRatio: 0.71, activeDays: 14 },
+  { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', ratio: 0.44, prevRatio: 0.30, activeDays: 9, kinship: 'friend' },
 ];
 
 export const MY_CLAN_MEMBERS: CommunityMember[] = CLAN_ROSTER.map((m) => {
@@ -1115,6 +1194,10 @@ export const MY_CLAN_MEMBERS: CommunityMember[] = CLAN_ROSTER.map((m) => {
     mind,
     soul,
     activeDays: m.activeDays,
+    // Last month's total, from last month's actual figure — not this month's
+    // scaled by a guess.
+    prevMonthHp: Math.round(MONTH_HISTORY[1].hp * m.prevRatio),
+    kinship: m.kinship,
   };
 });
 
@@ -1537,9 +1620,8 @@ const MOST_PERFECT = MONTHS.reduce((best, m) => (m.perfectDays > best.perfectDay
 
 const monthName = (label: string) => `${label} 2026`;
 
-/** The month with the busiest days, and that step count. Kept together so the
- *  figure and the date it is attributed to can't come from different months. */
-const STEPPIEST = MONTH_SHAPE.reduce((best, m) => (m.steps > best.steps ? m : best));
+/** The single busiest DAY across the year — a real peak now that days vary. */
+const STEPPIEST = MONTHS.reduce((best, m) => (m.bestSteps > best.bestSteps ? m : best));
 
 /** Seven days at the best month's pace — the best week the mock can support. */
 const BEST_WEEK_HP = Math.round((BEST_MONTH.entry.hp / BEST_MONTH.entry.days) * 7);
@@ -1579,8 +1661,8 @@ export const PERSONAL_RECORDS: PersonalRecord[] = [
     key: 'most_steps',
     label: 'Most steps in a day',
     icon: '👣',
-    value: STEPPIEST.steps.toLocaleString(),
-    when: monthName(STEPPIEST.label),
+    value: STEPPIEST.bestSteps.toLocaleString(),
+    when: monthName(STEPPIEST.entry.label),
   },
   {
     key: 'best_week',

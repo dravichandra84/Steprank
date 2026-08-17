@@ -8,8 +8,11 @@ import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import {
-  FRIEND_LINKS,
   LIFETIME_STATS,
+  MONTH_HP,
+  MY_DAILY_TARGET,
+  MY_HEALTH,
+  MY_HEALTH_YEAR,
   MONTH_HISTORY,
   MY_NEXT_TIER,
   MY_TIER,
@@ -18,14 +21,14 @@ import {
   STAT_RANGE_LABELS,
   StatRange,
   YEAR_HP,
+  buildScore,
   statsFor,
 } from '../data/mockData';
-import { BADGES } from '../data/badges';
 import { Collapsible } from '../components/Collapsible';
 import { RewardPicker } from '../components/RewardPicker';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { TIERS, daysUntilTierReset } from '../data/tiers';
-import { HEALTH } from '../data/points';
+import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
 import { displayName } from '../data/identity';
 import { ProfileStackParamList } from '../navigation/types';
 import { WeightTrend } from '../components/WeightTrend';
@@ -80,9 +83,40 @@ export default function ProfileScreen({ navigation }: Props) {
   const { profile } = useApp();
   const [range, setRange] = useState<StatRange>('month');
 
-  const earnedBadges = BADGES.filter((b) => b.earned);
-  const linkedFriends = FRIEND_LINKS.filter((l) => l.state === 'linked').length;
   const stats = statsFor(range);
+
+  // Day / month / year, each against a target that means something for that
+  // window: a full day, your best month so far, and the next tier.
+  const todayScore = buildScore();
+  const idealDay = MY_DAILY_TARGET.idealHealthPoints;
+  const bestMonthHp = Math.max(...MONTH_HISTORY.map((m) => m.hp));
+  const toNextTier = MY_NEXT_TIER ? MY_NEXT_TIER.minYearHp : YEAR_HP;
+
+  const PROGRESS_BARS = [
+    {
+      label: 'Today',
+      value: `${todayScore.total} / ${idealDay}`,
+      sub: `${Math.max(0, idealDay - todayScore.total)} Health Points to a full day`,
+      progress: todayScore.total / idealDay,
+      color: c.health,
+    },
+    {
+      label: 'This month',
+      value: MONTH_HP.toLocaleString(),
+      sub: `Your best month is ${bestMonthHp.toLocaleString()} HP`,
+      progress: MONTH_HP / Math.max(1, bestMonthHp),
+      color: c.electric,
+    },
+    {
+      label: 'This year',
+      value: YEAR_HP.toLocaleString(),
+      sub: MY_NEXT_TIER
+        ? `${(toNextTier - YEAR_HP).toLocaleString()} HP to ${MY_NEXT_TIER.icon} ${MY_NEXT_TIER.name}`
+        : 'Top tier held',
+      progress: MY_TIER_PROGRESS,
+      color: MY_TIER.color,
+    },
+  ];
 
   const memberSince = new Date(LIFETIME_STATS.memberSince).toLocaleDateString(undefined, {
     month: 'long',
@@ -208,53 +242,86 @@ export default function ProfileScreen({ navigation }: Props) {
         ))}
       </ScrollView>
 
-      {/* ── QUICK LINKS ──────────────────────────────────────────────────
-          Badges live HERE and nowhere else on this screen. The old version
-          had a nav card and a full badge case below it, which meant two
-          answers to "how many badges do I have" on one page. */}
-      <View style={styles.navRow}>
-        <TouchableOpacity
-          style={styles.navCard}
-          onPress={() => navigation.navigate('BadgesList')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.navIcon}>🎖️</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.navLabel}>Badges</Text>
-            <Text style={styles.navSub}>{earnedBadges.length} earned</Text>
-          </View>
-          <Text style={styles.navChevron}>›</Text>
-        </TouchableOpacity>
+      {/* Badges and Friends used to sit here as nav cards, with a strip of
+          recently-earned badge chips under them. Both moved:
+            · the full badge case is on Today, next to the day that earns it
+            · friends and family are in the Clan tab, next to the people
+          What's left on this screen is identity, progress and rewards — which
+          is the question a profile is actually opened to answer. */}
 
-        <TouchableOpacity
-          style={styles.navCard}
-          onPress={() => navigation.navigate('Friends')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.navIcon}>👨‍👩‍👧</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.navLabel}>Friends & family</Text>
-            <Text style={styles.navSub}>{linkedFriends} connected</Text>
-          </View>
-          <Text style={styles.navChevron}>›</Text>
-        </TouchableOpacity>
-      </View>
+      {/* ── PROGRESS ─────────────────────────────────────────────────────
+          Three windows on the same question, and the pillar split underneath.
 
-      {/* Most recent badges, as a taste of the full case behind the link. */}
-      {earnedBadges.length > 0 && (
-        <View style={styles.badgeRow}>
-          {earnedBadges.slice(0, 4).map((b) => (
-            <View key={b.id} style={styles.badgeChip}>
-              <Text style={styles.badgeIcon}>{b.icon}</Text>
-              <Text style={styles.badgeName} numberOfLines={2}>
-                {b.name}
-              </Text>
+          The ranged stats above answer "what have I done"; this answers "how
+          am I doing", which are different questions. Day / month / year rather
+          than one number, because a good day inside a poor month and a poor day
+          inside a good month both exist and both matter.
+
+          Note what the year bar is NOT: a year-on-year comparison. This account
+          began in January 2026, so there is no previous year to compare
+          against — a YoY figure here would have to be invented. It measures the
+          year against the next tier instead, which is the real target, and
+          becomes a true YoY the moment a second year exists. */}
+      <SectionTitle>Progress</SectionTitle>
+      <Card>
+        {PROGRESS_BARS.map((b) => (
+          <View key={b.label} style={styles.progressRow}>
+            <View style={styles.progressTop}>
+              <Text style={styles.progressLabel}>{b.label}</Text>
+              <Text style={[styles.progressValue, { color: b.color }]}>{b.value}</Text>
             </View>
-          ))}
-        </View>
-      )}
+            <View style={styles.progressTrack}>
+              <View
+                style={[
+                  styles.progressFill,
+                  { width: `${Math.max(2, Math.min(1, b.progress) * 100)}%`, backgroundColor: b.color },
+                ]}
+              />
+            </View>
+            <Text style={styles.progressSub}>{b.sub}</Text>
+          </View>
+        ))}
 
-      {/* ── HISTORY ──────────────────────────────────────────────────────── */}
+        {/* Where the points came from, over the chosen range. Same three
+            pillars the Today rings and the leaderboard use — one vocabulary. */}
+        <View style={styles.pillarSplit}>
+          {POINT_ORDER.map((k) => {
+            const split = range === 'month' ? MY_HEALTH : MY_HEALTH_YEAR;
+            const pct = split.total ? (split[k] / split.total) * 100 : 0;
+            return (
+              <View key={k} style={styles.pillarLine}>
+                <Text style={styles.pillarName}>
+                  {POINTS[k].icon} {POINTS[k].short}
+                </Text>
+                <View style={styles.pillarTrack}>
+                  <View
+                    style={[styles.pillarFill, { width: `${pct}%`, backgroundColor: POINTS[k].color }]}
+                  />
+                </View>
+                <Text style={[styles.pillarNum, { color: POINTS[k].color }]}>
+                  {split[k].toLocaleString()}
+                </Text>
+              </View>
+            );
+          })}
+          <Text style={styles.pillarNote}>
+            {range === 'all' ? 'Split shown for this year.' : `Split for ${range === 'month' ? 'this month' : 'this year'}.`}
+          </Text>
+        </View>
+      </Card>
+
+      {/* ── REWARD ───────────────────────────────────────────────────────
+          Promoted out of a collapsible at the bottom of the screen.
+
+          It was the last of three collapsed rows under "private tools", which
+          put the one genuinely aspirational thing on the page below a weight
+          log. It sits under records and progress now: you've seen what you've
+          done and how you're going, and this is what it's for. */}
+      <SectionTitle>Your reward</SectionTitle>
+      <Card style={[styles.rewardCard, { borderColor: MY_TIER.color + '55' }]}>
+        <RewardPicker />
+      </Card>
+
       <SectionTitle>Month by month</SectionTitle>
       <Card style={{ padding: 0 }}>
         {MONTH_HISTORY.map((h, idx) => {
@@ -307,9 +374,6 @@ export default function ProfileScreen({ navigation }: Props) {
           <WeightTrend profile={profile} />
         </Collapsible>
 
-        <Collapsible icon="🎁" title="Your prize choice" value={MY_TIER.name} accent={c.gold}>
-          <RewardPicker />
-        </Collapsible>
       </View>
 
       {/* `layout` so this slides when a Collapsible above it expands.
@@ -412,6 +476,34 @@ const makeStyles = (colors: Palette) =>
   },
   statValue: { ...typography.h2 },
   statLabel: { ...typography.tiny, color: colors.textDim, marginTop: 4, fontWeight: '400' },
+  progressRow: { marginBottom: spacing.lg },
+  progressTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  progressLabel: { ...typography.bodyBold, color: colors.text },
+  progressValue: { ...typography.bodyBold },
+  progressTrack: {
+    height: 8,
+    borderRadius: radii.pill,
+    backgroundColor: colors.neutral,
+    overflow: 'hidden',
+    marginTop: spacing.sm,
+  },
+  progressFill: { height: '100%', borderRadius: radii.pill },
+  progressSub: { ...typography.tiny, color: colors.textFaint, marginTop: 4 },
+  pillarSplit: { borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.md },
+  pillarLine: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  pillarName: { ...typography.tiny, color: colors.textDim, width: 74 },
+  pillarTrack: {
+    flex: 1,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: colors.neutral,
+    overflow: 'hidden',
+    marginHorizontal: spacing.sm,
+  },
+  pillarFill: { height: '100%', borderRadius: radii.pill },
+  pillarNum: { ...typography.captionBold, width: 58, textAlign: 'right' },
+  pillarNote: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  rewardCard: { borderWidth: 1 },
   delta: {
     ...typography.tiny,
     color: colors.textFaint,

@@ -2,7 +2,7 @@ import { useState, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
-import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Avatar, Card, ProgressRing, ScreenContainer } from '../components/ui';
 import { Collapsible } from '../components/Collapsible';
 import { ChartScale, InteractiveChart } from '../components/InteractiveChart';
@@ -23,7 +23,6 @@ import {
   MY_CLAN_GLOBAL_RANK,
   MY_CLAN_MEMBERS,
   MY_COMMUNITY,
-  MY_TIER,
   SLEEP,
   SLEEP_CHART,
   STEP_CHART,
@@ -34,8 +33,8 @@ import {
   todayPointsByPillar,
 } from '../data/mockData';
 import { MealCard } from '../components/MealCard';
-import { BADGE_STATS, RARITY, badgeBonusHp, nextBadges } from '../data/badges';
-import { LevelBackdrop, LevelHeader } from '../components/LevelHeader';
+import { BadgeGrid } from '../components/BadgeGrid';
+import { BADGES, BADGE_STATS, RARITY, RARITY_ORDER } from '../data/badges';
 import { CoachCard } from '../components/CoachCard';
 import { daysUntilMonthReset } from '../data/tiers';
 import { dailyTargetFor, ageFromBirthYear } from '../data/ageTargets';
@@ -45,9 +44,7 @@ import { multiplierFor } from '../data/multiplier';
 import { currentWeather } from '../data/weather';
 import { coachNudge } from '../data/coach';
 import { displayName } from '../data/identity';
-import { FRIEND_LINKS, MY_TIME_ZONE } from '../data/mockData';
-import { localClock, readFriendDay, sortLinks } from '../data/friends';
-import { MainTabParamList } from '../navigation/types';
+import { TodayStackParamList } from '../navigation/types';
 
 
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
@@ -63,7 +60,7 @@ export default function TodayScreen() {
   const c = useTheme();
   const styles = useStyles();
   const { profile } = useApp();
-  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+  const navigation = useNavigation<NativeStackNavigationProp<TodayStackParamList>>();
   const goal = profile?.dailyGoal ?? 8000;
 
   const [stepScale, setStepScale] = useState<ChartScale>('day');
@@ -90,16 +87,16 @@ export default function TodayScreen() {
   const myRankInClan = meInClan?.rank ?? 0;
   const myShareOfClan = meInClan?.sharePct ?? 0;
 
-  // The two or three within reach — see the 'Almost there' section below.
-  const NEXT_BADGES = nextBadges(3);
   const weather = currentWeather();
 
   const now = new Date();
-  const friends = sortLinks(FRIEND_LINKS).filter((l) => l.state === 'linked');
 
   // ── The coach ───────────────────────────────────────────────────────────
   // At most one nudge, and often none — see data/coach.ts for why silence is
   // the design rather than a gap in it.
+  // Undefined means on: profiles saved before the coach existed shouldn't have
+  // to opt in to a feature they've never seen. Settings → Coach turns it off.
+  const coachOn = profile?.coachEnabled ?? true;
   const nudge = coachNudge({
     hour: now.getHours(),
     todayPoints: score.total,
@@ -147,7 +144,7 @@ export default function TodayScreen() {
   const greeting = hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
 
   return (
-    <ScreenContainer backdrop={<LevelBackdrop />}>
+    <ScreenContainer>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.greeting}>
@@ -170,10 +167,6 @@ export default function TodayScreen() {
 
       <Text style={styles.weatherAdvice}>{weather.advice}</Text>
 
-      <View style={{ marginBottom: spacing.md }}>
-        <LevelHeader />
-      </View>
-
       {/* Hero: one headline number, three rings. Nothing else. */}
       <Card style={styles.hero}>
         <Text style={styles.pulseLabel}>{HEALTH.icon} HEALTH POINTS TODAY</Text>
@@ -184,10 +177,6 @@ export default function TodayScreen() {
         <Text style={styles.pulseSub}>
           {Math.max(0, target.idealHealthPoints - score.total)} to a full day
         </Text>
-        <View style={[styles.tierChip, { borderColor: MY_TIER.color, backgroundColor: MY_TIER.color + '22' }]}>
-          <Text style={styles.tierChipIcon}>{MY_TIER.icon}</Text>
-          <Text style={[styles.tierChipName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
-        </View>
         <View style={styles.pulseBar}>
           {score.pillars.map((p) => (
             <View
@@ -220,7 +209,7 @@ export default function TodayScreen() {
 
       {/* `layout` so the card slides rather than hard-jumping when it is
           dismissed, and so everything below it follows. */}
-      {nudge && dismissed !== nudge.id && (
+      {coachOn && nudge && dismissed !== nudge.id && (
         <Animated.View layout={LAYOUT} style={{ marginTop: spacing.md }}>
           <CoachCard nudge={nudge} onDismiss={() => setDismissed(nudge.id)} />
         </Animated.View>
@@ -261,7 +250,7 @@ export default function TodayScreen() {
 
         <Collapsible
           icon={POINTS.mind.icon}
-          title="Bedtime"
+          title="Sleep"
           value={`${SLEEP.consistencyScore}% steady`}
           accent={POINTS.mind.color}
         >
@@ -367,111 +356,50 @@ export default function TodayScreen() {
           </View>
         </Collapsible>
 
-        {/* Badges you're CLOSE to, not badges you already have.
-            This used to render every earned badge as a chip — 29 of them, with
-            no progress bars, in a screen that is supposed to answer "what
-            should I do today". A wall of things already finished is a trophy
-            cabinet; the useful thing here is the two or three within reach.
-            The full case lives on Profile → Badges. */}
+        {/* The WHOLE badge case, not a shortlist.
+
+            This used to show the three nearest badges and send everyone to a
+            separate screen under Profile for the rest — which meant the thing
+            people collect lived two taps from the thing that earns it. The full
+            set is here now, grouped by rarity, still collapsed by default so it
+            costs nothing to anyone not looking for it. Every medal shows its
+            own progress in its own unit, and tapping one pushes its detail on
+            this stack. */}
         <Collapsible
           icon="🎖️"
-          title="Almost there"
+          title="Badges"
           value={`${BADGE_STATS.earned}/${BADGE_STATS.total}`}
           accent={c.hype}
         >
-          <View style={{ gap: spacing.md }}>
-            {NEXT_BADGES.map((b) => {
-              const pct = Math.min(1, b.progress / b.target);
+          <View style={{ gap: spacing.lg }}>
+            {RARITY_ORDER.map((rarity) => {
+              const group = BADGES.filter((b) => b.rarity === rarity);
+              if (group.length === 0) return null;
+              const earned = group.filter((b) => b.earned).length;
               return (
-                <TouchableOpacity
-                  key={b.id}
-                  style={styles.nextBadgeRow}
-                  activeOpacity={0.8}
-                  onPress={() =>
-                    navigation.navigate('ProfileStack', {
-                      screen: 'BadgeDetail',
-                      params: { badgeId: b.id },
-                    })
-                  }
-                >
-                  <Text style={styles.nextBadgeIcon}>{b.icon}</Text>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.nextBadgeTop}>
-                      <Text style={styles.nextBadgeName} numberOfLines={1}>
-                        {b.name}
-                      </Text>
-                      <Text style={styles.nextBadgeBonus}>+{badgeBonusHp(b)} HP</Text>
-                    </View>
-                    <View style={styles.nextBadgeTrack}>
-                      <View
-                        style={[
-                          styles.nextBadgeFill,
-                          { width: `${Math.max(3, pct * 100)}%`, backgroundColor: RARITY[b.rarity].color },
-                        ]}
-                      />
-                    </View>
-                    <Text style={styles.nextBadgeSub}>
-                      {(b.target - b.progress).toLocaleString()} {b.unit || 'to go'}
+                <View key={rarity}>
+                  <View style={styles.badgeGroupHead}>
+                    <View style={[styles.badgeGroupDot, { backgroundColor: RARITY[rarity].color }]} />
+                    <Text style={[styles.badgeGroupName, { color: RARITY[rarity].color }]}>
+                      {RARITY[rarity].label.toUpperCase()}
+                    </Text>
+                    <Text style={styles.badgeGroupCount}>
+                      {earned}/{group.length}
                     </Text>
                   </View>
-                </TouchableOpacity>
+                  <BadgeGrid
+                    badges={group}
+                    onSelect={(badgeId) => navigation.navigate('BadgeDetail', { badgeId })}
+                  />
+                </View>
               );
             })}
           </View>
         </Collapsible>
       </Animated.View>
 
-      {/* Friends & family. A strip, not a board — no ranks, no positions, and
-          ordering is never numbered. Each avatar carries the friend's own local
-          clock, because "18 HP" means something different at 7am than at 10pm
-          and the reader will otherwise assume the worse one. */}
-      {/* `layout` so this slides when a Collapsible above it expands.
-          LayoutAnimation used to move every sibling for free; Reanimated is
-          opt-in, so without this it hard-jumps. */}
-      {friends.length > 0 && (
-        <Animated.View layout={LAYOUT}>
-        <TouchableOpacity
-          style={styles.friendStrip}
-          activeOpacity={0.7}
-          onPress={() => navigation.navigate('ProfileStack', { screen: 'Friends' })}
-        >
-          <View style={styles.friendStripHead}>
-            <Text style={styles.friendStripTitle}>Friends & family</Text>
-            <Text style={styles.friendStripMore}>See all ›</Text>
-          </View>
-          <View style={styles.friendRow}>
-            {friends.slice(0, 5).map((f) => {
-              const day = readFriendDay(f, MY_TIME_ZONE, now);
-              return (
-                <View key={f.id} style={styles.friendCol}>
-                  <Avatar emoji={f.avatar} size={38} />
-                  <Text style={styles.friendName} numberOfLines={1}>
-                    {f.nickname}
-                  </Text>
-                  <Text style={styles.friendHp}>{f.today.total}</Text>
-                  <Text style={styles.friendClock} numberOfLines={1}>
-                    {localClock(f.timeZone, now)}
-                  </Text>
-                  <View
-                    style={[
-                      styles.friendPip,
-                      {
-                        backgroundColor:
-                          day.pace === 'done'
-                            ? c.primary
-                            : day.pace === 'behind'
-                            ? c.neutral
-                            : c.accent,
-                      },
-                    ]}
-                  />
-                </View>
-              );
-            })}
-          </View>
-        </TouchableOpacity>
-        </Animated.View>
-      )}
+      {/* Friends & family used to sit here as a strip. It moved to the Clan
+          screen, where the people are — Today is about your own day. */}
 
       <Text style={styles.footer}>
         {HEALTH.icon} {MONTH_HP.toLocaleString()} Health Points this month · resets in {daysUntilMonthReset()} days
@@ -545,10 +473,15 @@ const makeStyles = (colors: Palette) =>
   heatEmoji: { fontSize: 14 },
   heatValue: { ...typography.captionBold, color: colors.sweat },
 
+  badgeGroupHead: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  badgeGroupDot: { width: 8, height: 8, borderRadius: 4, marginRight: spacing.sm },
+  badgeGroupName: { ...typography.tiny, letterSpacing: 1, flex: 1 },
+  badgeGroupCount: { ...typography.tiny, color: colors.textFaint },
+
   hero: {
     alignItems: 'center',
     paddingVertical: spacing.xl,
-    borderColor: MY_TIER.color + '44',
+    borderColor: colors.border,
     backgroundColor: colors.surface + 'DD',
   },
   pulseLabel: { ...typography.label, color: colors.textFaint },

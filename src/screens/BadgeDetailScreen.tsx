@@ -7,9 +7,9 @@ import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { RARITY, badgeById } from '../data/badges';
 import { POINTS } from '../data/points';
-import { ProfileStackParamList } from '../navigation/types';
+import { TodayStackParamList } from '../navigation/types';
 
-type Props = NativeStackScreenProps<ProfileStackParamList, 'BadgeDetail'>;
+type Props = NativeStackScreenProps<TodayStackParamList, 'BadgeDetail'>;
 
 /**
  * One badge, in full.

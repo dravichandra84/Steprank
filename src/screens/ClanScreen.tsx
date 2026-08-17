@@ -10,8 +10,12 @@ import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
-import { ACTIVE_DAYS_THIS_MONTH, EVENTS, MY_CLAN, MY_CLAN_MEMBERS, MY_CLAN_RANK, STREAK, ZONE_COMMUNITIES } from '../data/mockData';
-import { multiplierFor } from '../data/multiplier';
+import { EVENTS, MONTH_LENGTHS, MY_CLAN, MY_CLAN_MEMBERS, MY_CLAN_RANK, ZONE_COMMUNITIES } from '../data/mockData';
+import { POINTS, POINT_ORDER } from '../data/points';
+import { Kinship } from '../data/friends';
+import { FRIEND_LINKS } from '../data/mockData';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { ClanStackParamList } from '../navigation/types';
 import {
   AUDIENCE_META,
   COMMUNITY_MEMBER_CAP,
@@ -20,6 +24,7 @@ import {
   canCreateEvent,
   canPromote,
   canRemoveMember,
+  clanHighlights,
   communityScore,
   joinWebLinkFor,
 } from '../data/community';
@@ -31,15 +36,44 @@ function useStyles() {
   return useMemo(() => makeStyles(c), [c]);
 }
 
-export default function ClanScreen() {
+type Props = NativeStackScreenProps<ClanStackParamList, 'ClanHome'>;
+
+export default function ClanScreen({ navigation }: Props) {
   const c = useTheme();
   const styles = useStyles();
-  const mult = multiplierFor(ACTIVE_DAYS_THIS_MONTH, STREAK.current);
   const [showQr, setShowQr] = useState(false);
 
   // Local and non-persisted, same as everything else interactive in Phase 1.
   const [openMember, setOpenMember] = useState<string | null>(null);
   const [reactions, setReactions] = useState<Record<string, ReactionTally>>({});
+  const [highlightReactions, setHighlightReactions] = useState<Record<string, ReactionTally>>({});
+
+  // Kinship starts from the roster's own labels and is editable per member.
+  const [kin, setKin] = useState<Record<string, Kinship | undefined>>(() =>
+    Object.fromEntries(MY_CLAN_MEMBERS.map((m) => [m.id, m.kinship]))
+  );
+
+  /**
+   * Which highlights the user has already engaged with.
+   *
+   * This is the "notify me about these updates" part, done the only way Phase 1
+   * allows: an in-app count, not a push. Push notifications are explicitly out
+   * of scope in docs/SPEC.md, and a coach that refuses to nag would sit badly
+   * beside a clan feed that pings. The badge clears as each one is reacted to.
+   */
+  const [seenHighlights, setSeenHighlights] = useState<string[]>([]);
+
+  const highlights = clanHighlights(
+    MY_CLAN_MEMBERS,
+    MONTH_LENGTHS[MONTH_LENGTHS.length - 1],
+    MONTH_LENGTHS[MONTH_LENGTHS.length - 2]
+  );
+  const unseenHighlights = highlights.filter((h) => !seenHighlights.includes(h.member.id)).length;
+
+  /** Biggest contributor, so member bars are a share of the top rather than of
+   *  an arbitrary ceiling. */
+  const topHp = Math.max(...MY_CLAN_MEMBERS.map((m) => m.monthHp), 1);
+  const linkedFriends = FRIEND_LINKS.filter((l) => l.state === 'linked').length;
 
   const me = MY_CLAN_MEMBERS.find((m) => m.id === 'self')!;
   const myRole = me.role;
@@ -116,47 +150,87 @@ export default function ClanScreen() {
         </Text>
       </Card>
 
-      {/* Invite — the growth surface, so it sits high and needs no explanation. */}
-      <SectionTitle>Invite</SectionTitle>
-      <Card style={{ alignItems: 'center' }}>
-        {showQr ? (
-          <View style={styles.qrBox}>
-            <QRCode value={joinLink} size={180} backgroundColor="#FFFFFF" color="#0A0A12" />
-          </View>
-        ) : (
-          <TouchableOpacity style={styles.qrPlaceholder} onPress={() => setShowQr(true)}>
-            <Text style={styles.qrPlaceholderIcon}>▦</Text>
-            <Text style={styles.qrPlaceholderText}>Show QR code</Text>
-          </TouchableOpacity>
-        )}
-        <Text style={styles.joinCode}>{MY_CLAN.joinCode}</Text>
-        <Text style={styles.note}>
-          Anyone in {MY_CLAN.pincode} can scan this or type the code. Members from other
-          pincodes can’t join — start one there instead.
-        </Text>
-        <TouchableOpacity style={styles.primaryBtn} onPress={shareInvite}>
-          <Text style={styles.primaryBtnText}>Share invite</Text>
-        </TouchableOpacity>
-      </Card>
+      {/* ── MOVING UP ────────────────────────────────────────────────────
+          Who is improving, measured per day against their OWN last month —
+          not against each other. That distinction is the design: a clan board
+          already ranks people, and a second one framed as "who's best" adds
+          nothing. "Up 20% on yourself" is a thing every member can be true of
+          at once.
 
-      {/* Consistency */}
-      <SectionTitle>Your multiplier</SectionTitle>
-      <Card>
-        <View style={styles.multRow}>
-          <Text style={styles.multEmoji}>{mult.emoji}</Text>
-          <View style={{ flex: 1, marginLeft: spacing.md }}>
-            <Text style={styles.multLabel}>{mult.label}</Text>
-            <Text style={styles.note}>
-              {mult.streakDays}-day streak · {mult.activeDays} active days
-            </Text>
+          Only gains appear. A member going backwards is never surfaced —
+          PRODUCT-NOTES forbids per-member visibility of who missed, because a
+          group that can see who slipped becomes a group that blames them. */}
+      {highlights.length > 0 && (
+        <>
+          <View style={styles.sectionHead}>
+            <SectionTitle>Moving up</SectionTitle>
+            {unseenHighlights > 0 && (
+              <View style={[styles.badgeDot, { backgroundColor: c.primary }]}>
+                <Text style={styles.badgeDotText}>{unseenHighlights}</Text>
+              </View>
+            )}
           </View>
-          <Text style={styles.multValue}>{mult.value.toFixed(1)}×</Text>
+          <Card style={{ padding: 0 }}>
+            {highlights.map((h, i) => {
+              const tally = highlightReactions[h.member.id] ?? {};
+              return (
+                <View
+                  key={h.member.id}
+                  style={[i !== highlights.length - 1 && styles.memberBorder, styles.highlightRow]}
+                >
+                  <View style={styles.memberRow2}>
+                    <Avatar emoji={h.member.avatar} size={34} />
+                    <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                      <Text style={styles.memberName}>{h.member.name}</Text>
+                      <Text style={[styles.highlightNote, { color: c.primary }]}>{h.note}</Text>
+                    </View>
+                  </View>
+                  {/* React to the update itself, not to the person's totals. */}
+                  <View style={{ marginTop: spacing.sm }}>
+                    <ReactionRow
+                      tally={tally}
+                      sentToday={totalReactions(tally)}
+                      onReact={(k) => {
+                        setHighlightReactions((prev) => ({
+                          ...prev,
+                          [h.member.id]: addReaction(prev[h.member.id] ?? {}, k),
+                        }));
+                        setSeenHighlights((prev) =>
+                          prev.includes(h.member.id) ? prev : [...prev, h.member.id]
+                        );
+                      }}
+                    />
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+          <Text style={styles.capNote}>
+            Measured per day against each person's own previous month, so a partial month doesn't
+            read as a drop. Only improvements are shown.
+          </Text>
+        </>
+      )}
+
+      {/* Friends & family moved here from Profile.
+
+          Two different groups, deliberately kept apart on one screen: the clan
+          is your pincode and it is ranked; friends and family are anywhere in
+          the world and are never ranked. Sitting in the same tab is convenient,
+          not a merge — the friends layer still has no score, no roster and no
+          prize eligibility, and nothing about its data changed by moving. */}
+      <TouchableOpacity
+        style={styles.friendsLink}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('Friends')}
+      >
+        <Text style={styles.friendsIcon}>👨‍👩‍👧</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.friendsLabel}>Friends & family</Text>
+          <Text style={styles.friendsSub}>{linkedFriends} connected · never ranked</Text>
         </View>
-        <View style={{ marginTop: spacing.md }}>
-          <ProgressBar progress={mult.value - 1} color={c.sweat} />
-        </View>
-        <Text style={styles.note}>{mult.nextStep}.</Text>
-      </Card>
+        <Text style={styles.friendsChevron}>›</Text>
+      </TouchableOpacity>
 
       {/* Members */}
       <SectionTitle>Members</SectionTitle>
@@ -181,14 +255,36 @@ export default function ClanScreen() {
                 >
                   <Avatar emoji={m.avatar} size={34} />
                   <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                    <Text style={styles.memberName}>
-                      {m.name}
-                      {ROLE_META[m.role].icon ? ` ${ROLE_META[m.role].icon}` : ''}
-                    </Text>
+                    <View style={styles.memberNameRow}>
+                      <Text style={styles.memberName}>
+                        {m.name}
+                        {ROLE_META[m.role].icon ? ` ${ROLE_META[m.role].icon}` : ''}
+                      </Text>
+                      {kin[m.id] && (
+                        <View style={[styles.kinTag, { borderColor: c.accent + '77' }]}>
+                          <Text style={[styles.kinTagText, { color: c.accent }]}>
+                            {kin[m.id]}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
                     <Text style={styles.memberSub}>
                       {m.monthHp} HP · {m.activeDays} active days
                       {totalReactions(tally) > 0 ? ` · ${totalReactions(tally)} reactions` : ''}
                     </Text>
+                    {/* Share of the clan's best contributor, so the bar is a
+                        comparison someone can act on rather than a raw number. */}
+                    <View style={styles.memberTrack}>
+                      <View
+                        style={[
+                          styles.memberFill,
+                          {
+                            width: `${Math.max(3, (m.monthHp / topHp) * 100)}%`,
+                            backgroundColor: isMe ? c.primary : c.health,
+                          },
+                        ]}
+                      />
+                    </View>
                   </View>
                 </TouchableOpacity>
 
@@ -209,6 +305,51 @@ export default function ClanScreen() {
 
               {open && !isMe && (
                 <View style={styles.memberReactions}>
+                  {/* The same Heart / Mind / Soul split the leaderboard shows
+                      for the user, for a clan mate. Contribution you can read
+                      rather than just a total. */}
+                  <View style={styles.pillarRow}>
+                    {POINT_ORDER.map((k) => {
+                      const value = m[k];
+                      return (
+                        <View key={k} style={styles.pillarCol}>
+                          <Text style={styles.pillarIcon}>{POINTS[k].icon}</Text>
+                          <Text style={[styles.pillarValue, { color: POINTS[k].color }]}>
+                            {value}
+                          </Text>
+                          <Text style={styles.pillarLabel}>{POINTS[k].short}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+
+                  {/* Family / friend is a private label. It changes nothing
+                      about ranking, scoring or what anyone can see — see
+                      CommunityMember.kinship. */}
+                  <Text style={styles.kinPrompt}>How do you know them?</Text>
+                  <View style={styles.kinRow}>
+                    {(['family', 'friend'] as const).map((k) => {
+                      const on = kin[m.id] === k;
+                      return (
+                        <TouchableOpacity
+                          key={k}
+                          style={[
+                            styles.kinChip,
+                            on && { borderColor: c.accent, backgroundColor: c.accent + '1F' },
+                          ]}
+                          onPress={() =>
+                            setKin((prev) => ({ ...prev, [m.id]: prev[m.id] === k ? undefined : k }))
+                          }
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.kinChipText, on && { color: c.accent }]}>
+                            {k === 'family' ? '👨‍👩‍👧 Family' : '🤝 Friend'}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
                   <ReactionRow
                     tally={tally}
                     sentToday={totalReactions(tally)}
@@ -262,6 +403,36 @@ export default function ClanScreen() {
           </View>
         ))}
       </Collapsible>
+      {/* Invite, at the bottom.
+
+          It used to sit second, above the members and the events — the growth
+          surface in the prime slot. But the people who open this tab every day
+          are already members; recruiting is the occasional job, not the daily
+          one. Standing, who's moving and what's on this week come first, and
+          the QR is where you scroll to when you actually want it. */}
+      <SectionTitle>Invite</SectionTitle>
+      <Card style={{ alignItems: 'center' }}>
+        {showQr ? (
+          <View style={styles.qrBox}>
+            <QRCode value={joinLink} size={180} backgroundColor="#FFFFFF" color="#0A0A12" />
+          </View>
+        ) : (
+          <TouchableOpacity style={styles.qrPlaceholder} onPress={() => setShowQr(true)}>
+            <Text style={styles.qrPlaceholderIcon}>▦</Text>
+            <Text style={styles.qrPlaceholderText}>Show QR code</Text>
+          </TouchableOpacity>
+        )}
+        <Text style={styles.joinCode}>{MY_CLAN.joinCode}</Text>
+        <Text style={styles.note}>
+          Anyone in {MY_CLAN.pincode} can scan this or type the code. Members from other
+          pincodes can’t join — start one there instead.
+        </Text>
+        <TouchableOpacity style={styles.primaryBtn} onPress={shareInvite}>
+          <Text style={styles.primaryBtnText}>Share invite</Text>
+        </TouchableOpacity>
+      </Card>
+
+
     </ScreenContainer>
   );
 }
@@ -304,6 +475,64 @@ const makeStyles = (colors: Palette) =>
   multValue: { ...typography.h2, color: colors.sweat },
 
   memberRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.md },
+  memberRow2: { flexDirection: 'row', alignItems: 'center' },
+  friendsLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginTop: spacing.md,
+  },
+  friendsIcon: { fontSize: 22, marginRight: spacing.md },
+  friendsLabel: { ...typography.bodyBold, color: colors.text },
+  friendsSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  friendsChevron: { ...typography.h3, color: colors.textFaint },
+  memberNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  memberTrack: {
+    height: 4,
+    borderRadius: radii.pill,
+    backgroundColor: colors.neutral,
+    overflow: 'hidden',
+    marginTop: 6,
+  },
+  memberFill: { height: '100%', borderRadius: radii.pill },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  badgeDot: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  badgeDotText: { ...typography.tiny, color: '#08110C' },
+  highlightRow: { padding: spacing.md },
+  highlightNote: { ...typography.caption, marginTop: 2 },
+  pillarRow: { flexDirection: 'row', marginBottom: spacing.md },
+  pillarCol: { flex: 1, alignItems: 'center' },
+  pillarIcon: { fontSize: 16 },
+  pillarValue: { ...typography.bodyBold, marginTop: 2 },
+  pillarLabel: { ...typography.tiny, color: colors.textFaint, letterSpacing: 0.5 },
+  kinPrompt: { ...typography.tiny, color: colors.textFaint, marginBottom: spacing.sm },
+  kinRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  kinChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  kinChipText: { ...typography.tiny, color: colors.textDim },
+  kinTag: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 1,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  kinTagText: { ...typography.tiny, textTransform: 'capitalize' },
   memberMain: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   memberBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
   memberReactions: { paddingHorizontal: spacing.md, paddingBottom: spacing.md },

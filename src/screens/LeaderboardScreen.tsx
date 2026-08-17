@@ -28,6 +28,7 @@ import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
 import { AGE_BANDS, AGE_BAND_ORDER } from '../data/ageTargets';
 import { CLAN_WORD, rankedMembers } from '../data/community';
 import { useApp } from '../context/AppContext';
+import { displayName } from '../data/identity';
 import { AgeBand, Zone, ZONE_LABELS } from '../types';
 
 const ZONES: Zone[] = ['north', 'east', 'south', 'west'];
@@ -75,30 +76,48 @@ export default function LeaderboardScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.title}>Standings</Text>
 
-        {/* ── 1. THE TWO RANKS ───────────────────────────────────────── */}
-        <View style={styles.rankRow}>
-          <View style={[styles.rankCard, { borderColor: MY_TIER.color + '66' }]}>
-            <Text style={styles.rankEyebrow}>YOU</Text>
-            {/* No rank yet is a real state — you've just moved area. Say that,
-                rather than printing an impossible "#0". */}
-            <Text style={[styles.rankBig, { color: MY_TIER.color }]}>
-              {mine.rank === null ? '—' : `#${mine.rank}`}
-            </Text>
-            <Text style={styles.rankSub}>
-              {mine.rank === null ? 'new here' : `of ${mine.total}`}
-            </Text>
-            <Text style={styles.rankCtx} numberOfLines={2}>
-              {AGE_BANDS[MY_AGE_BAND].label} · {ZONE_LABELS[homeZone].replace(' Bengaluru', '')}
-            </Text>
+        {/* ── 1. WHO YOU ARE, AND WHERE YOU STAND ─────────────────────
+            One banner, not two anonymous cards.
+
+            This used to be a pair of tiles reading "YOU · #7" and "CLAN · #6".
+            Both labels were placeholders for information the app already has:
+            the user's nickname and avatar are on every leaderboard row below,
+            so the one place they were missing was the row describing the
+            reader. A rank is also more legible attached to a name than floating
+            under the word "you". */}
+        <View style={[styles.meBanner, { borderColor: MY_TIER.color + '55' }]}>
+          <View style={styles.meTop}>
+            <Avatar emoji={profile?.avatar ?? '🏃'} size={48} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={styles.meName}>{displayName(profile)}</Text>
+              <Text style={styles.meArea}>
+                {AGE_BANDS[MY_AGE_BAND].label} · {ZONE_LABELS[homeZone].replace(' Bengaluru', '')}
+              </Text>
+            </View>
+            <View style={[styles.tierPip, { borderColor: MY_TIER.color, backgroundColor: MY_TIER.color + '22' }]}>
+              <Text style={styles.tierPipIcon}>{MY_TIER.icon}</Text>
+              <Text style={[styles.tierPipName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
+            </View>
           </View>
 
-          <View style={[styles.rankCard, { borderColor: c.move + '66' }]}>
-            <Text style={styles.rankEyebrow}>{CLAN_WORD.toUpperCase()}</Text>
-            <Text style={[styles.rankBig, { color: c.move }]}>#{MY_CLAN_GLOBAL_RANK}</Text>
-            <Text style={styles.rankSub}>of {ALL_CLANS.length}</Text>
-            <Text style={styles.rankCtx} numberOfLines={2}>
-              {MY_COMMUNITY.emoji} {MY_COMMUNITY.name}
-            </Text>
+          <View style={styles.meRanks}>
+            <View style={styles.meRankCol}>
+              {/* No rank yet is a real state — you've just moved area. Say
+                  that, rather than printing an impossible "#0". */}
+              <Text style={[styles.meRankBig, { color: MY_TIER.color }]}>
+                {mine.rank === null ? '—' : `#${mine.rank}`}
+              </Text>
+              <Text style={styles.meRankLabel}>
+                {mine.rank === null ? 'new here' : `your rank · of ${mine.total}`}
+              </Text>
+            </View>
+            <View style={styles.meRankDivider} />
+            <View style={styles.meRankCol}>
+              <Text style={[styles.meRankBig, { color: c.electric }]}>#{MY_CLAN_GLOBAL_RANK}</Text>
+              <Text style={styles.meRankLabel} numberOfLines={1}>
+                {MY_COMMUNITY.emoji} {MY_COMMUNITY.name} · of {ALL_CLANS.length}
+              </Text>
+            </View>
           </View>
         </View>
 
@@ -191,12 +210,7 @@ export default function LeaderboardScreen() {
                 that renders #1 as just another row gives nobody anything to
                 want. Silver-left / gold-centre / bronze-right is the shape
                 people already read without a legend. */}
-            <View style={styles.podium}>
-              {[board[1], board[0], board[2]].filter(Boolean).map((p) => {
-                const place = board.indexOf(p) + 1;
-                return <PodiumSpot key={p.id} person={p} place={place} />;
-              })}
-            </View>
+            <PersonPodium people={board} />
 
             <View style={styles.listCard}>
               {board.slice(3, 25).map((p, i) => (
@@ -240,14 +254,18 @@ export default function LeaderboardScreen() {
         <Text style={styles.sectionHint}>
           The best across every area and every age group. No filters — this is the whole city.
         </Text>
+        {/* All Stars gets its own podium and its own accent. It is the same
+            shape as the board above it, so without a colour of its own the two
+            read as one long list. */}
+        <PersonPodium people={ALL_STARS} accent={c.hype} />
         <View style={styles.listCard}>
-          {ALL_STARS.slice(0, 5).map((p, i) => (
-            <PersonRow key={p.id} person={p} rank={i + 1} showZone showBand />
+          {ALL_STARS.slice(3, 8).map((p, i) => (
+            <PersonRow key={p.id} person={p} rank={i + 4} showZone showBand />
           ))}
         </View>
         <Collapsible icon="⭐" eyebrow="MORE" title="Full All Stars top 20" accent={c.gold}>
-          {ALL_STARS.slice(5, 20).map((p, i) => (
-            <PersonRow key={p.id} person={p} rank={i + 6} showZone showBand />
+          {ALL_STARS.slice(8, 20).map((p, i) => (
+            <PersonRow key={p.id} person={p} rank={i + 9} showZone showBand />
           ))}
         </Collapsible>
 
@@ -261,12 +279,26 @@ export default function LeaderboardScreen() {
           {CLAN_WORD} Points are every member's Health Points added together. One board for all
           areas and all ages — clans aren't split by either.
         </Text>
+        <View style={styles.podium}>
+          {[ALL_CLANS[1], ALL_CLANS[0], ALL_CLANS[2]].filter(Boolean).map((clan) => (
+            <PodiumSpot
+              key={clan.id}
+              emoji={clan.emoji}
+              name={clan.name}
+              value={clan.clanPoints.toLocaleString()}
+              suffix={`${clan.memberCount} members`}
+              place={ALL_CLANS.indexOf(clan) + 1}
+              accent={c.electric}
+              isSelf={clan.isMine}
+            />
+          ))}
+        </View>
         <View style={styles.listCard}>
-          {ALL_CLANS.slice(0, 8).map((clan, i) => (
+          {ALL_CLANS.slice(3, 8).map((clan, i) => (
             <ClanRow
               key={clan.id}
               clan={clan}
-              rank={i + 1}
+              rank={i + 4}
               open={openClanId === clan.id}
               onPress={() => setOpenClanId(openClanId === clan.id ? null : clan.id)}
             />
@@ -315,28 +347,87 @@ function Chip({
  * One podium place. Sized by rank so first place is unmistakably first — the
  * hierarchy is carried by the layout, not by a number the eye has to read.
  */
-function PodiumSpot({ person, place }: { person: RankedPerson; place: number }) {
+/**
+ * One podium step, for any board.
+ *
+ * ── WHY IT TAKES AN ACCENT ────────────────────────────────────────────────
+ * Three boards now have a podium — your area, All Stars, and the clans — and
+ * they need to be distinguishable at a glance while scrolling, because they
+ * are structurally identical: three faces, three numbers. The accent tints the
+ * step block and the value, so each board has its own identity.
+ *
+ * What the accent deliberately does NOT touch is the medal ring: 1st stays
+ * gold, 2nd silver, 3rd bronze on every board, because that is the part the
+ * reader decodes without a legend. Recolouring rank itself would make each
+ * board readable only on its own terms.
+ */
+function PodiumSpot({
+  emoji,
+  name,
+  value,
+  suffix,
+  place,
+  accent,
+  isSelf,
+}: {
+  emoji: string;
+  name: string;
+  value: string;
+  suffix?: string;
+  place: number;
+  accent?: string;
+  isSelf?: boolean;
+}) {
   const c = useTheme();
   const styles = useStyles();
-  const tier = TIER_BY_KEY[person.tier];
   const isFirst = place === 1;
-  const colour = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
+  const medal = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
+  const tint = accent ?? medal;
 
   return (
     <View style={[styles.podiumSpot, isFirst && styles.podiumFirst]}>
       <Text style={styles.podiumMedal}>{MEDALS[place - 1]}</Text>
-      <View style={[styles.podiumAvatar, { borderColor: colour }, isFirst && styles.podiumAvatarFirst]}>
-        <Text style={isFirst ? styles.podiumEmojiFirst : styles.podiumEmoji}>{person.avatar}</Text>
+      <View style={[styles.podiumAvatar, { borderColor: medal }, isFirst && styles.podiumAvatarFirst]}>
+        <Text style={isFirst ? styles.podiumEmojiFirst : styles.podiumEmoji}>{emoji}</Text>
       </View>
-      <Text
-        style={[styles.podiumName, person.isSelf && { color: c.primary }]}
-        numberOfLines={1}
-      >
-        {person.name}
+      <Text style={[styles.podiumName, isSelf && { color: c.primary }]} numberOfLines={1}>
+        {name}
       </Text>
-      <Text style={[styles.podiumHp, { color: colour }]}>{person.hp.total.toLocaleString()}</Text>
-      <Text style={styles.podiumTier}>{tier.icon}</Text>
-      <View style={[styles.podiumBlock, { height: isFirst ? 34 : place === 2 ? 24 : 16, backgroundColor: colour + '33', borderColor: colour + '66' }]} />
+      <Text style={[styles.podiumHp, { color: tint }]}>{value}</Text>
+      <Text style={styles.podiumTier}>{suffix}</Text>
+      <View
+        style={[
+          styles.podiumBlock,
+          {
+            height: isFirst ? 34 : place === 2 ? 24 : 16,
+            backgroundColor: tint + '33',
+            borderColor: tint + '66',
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+/** A podium of three people, ordered silver-left / gold-centre / bronze-right. */
+function PersonPodium({ people, accent }: { people: RankedPerson[]; accent?: string }) {
+  const styles = useStyles();
+  const top = [people[1], people[0], people[2]].filter(Boolean);
+  if (top.length === 0) return null;
+  return (
+    <View style={styles.podium}>
+      {top.map((p) => (
+        <PodiumSpot
+          key={p.id}
+          emoji={p.avatar}
+          name={p.name}
+          value={p.hp.total.toLocaleString()}
+          suffix={TIER_BY_KEY[p.tier].icon}
+          place={people.indexOf(p) + 1}
+          accent={accent}
+          isSelf={p.isSelf}
+        />
+      ))}
     </View>
   );
 }
@@ -482,6 +573,28 @@ const makeStyles = (colors: Palette) =>
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   title: { ...typography.h2, color: colors.text, marginBottom: spacing.md },
 
+  meBanner: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  meTop: { flexDirection: 'row', alignItems: 'center' },
+  meName: { ...typography.h2, color: colors.text },
+  meArea: { ...typography.caption, color: colors.textDim, marginTop: 2 },
+  meRanks: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  meRankCol: { flex: 1, alignItems: 'center' },
+  meRankDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border },
+  meRankBig: { ...typography.display, fontSize: 34 },
+  meRankLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2, textAlign: 'center' },
   rankRow: { flexDirection: 'row', gap: spacing.sm },
   rankCard: {
     flex: 1,

@@ -34,7 +34,10 @@ export const POINTS: Record<PointKind, PointMeta> = {
     key: 'soul',
     name: 'Soul Points',
     short: 'SOUL',
-    icon: '🌿',
+    // A plate, not a leaf. The leaf read as "eat salad" — a judgment about food
+    // quality, which is exactly what this pillar must never make. Points here
+    // are additive only, with no classification of what's on the plate.
+    icon: '🍽️',
     color: '#4ADE80',
     earnedBy: 'Meals logged with an in-app photo',
     weightPct: 10,
