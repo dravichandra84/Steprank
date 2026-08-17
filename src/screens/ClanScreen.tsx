@@ -5,6 +5,8 @@ import { Avatar, Card, ProgressBar, ScreenContainer, SectionTitle } from '../com
 import { Collapsible } from '../components/Collapsible';
 import { EventCard } from '../components/EventCard';
 import { LevelBackdrop } from '../components/LevelHeader';
+import { ReactionRow } from '../components/ReactionRow';
+import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
@@ -34,6 +36,10 @@ export default function ClanScreen() {
   const styles = useStyles();
   const mult = multiplierFor(ACTIVE_DAYS_THIS_MONTH, STREAK.current);
   const [showQr, setShowQr] = useState(false);
+
+  // Local and non-persisted, same as everything else interactive in Phase 1.
+  const [openMember, setOpenMember] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<Record<string, ReactionTally>>({});
 
   const me = MY_CLAN_MEMBERS.find((m) => m.id === 'self')!;
   const myRole = me.role;
@@ -155,33 +161,66 @@ export default function ClanScreen() {
       {/* Members */}
       <SectionTitle>Members</SectionTitle>
       <Card style={{ padding: 0 }}>
-        {MY_CLAN_MEMBERS.map((m, i) => (
-          <View
-            key={m.id}
-            style={[styles.memberRow, i !== MY_CLAN_MEMBERS.length - 1 && styles.memberBorder]}
-          >
-            <Avatar emoji={m.avatar} size={34} />
-            <View style={{ flex: 1, marginLeft: spacing.sm }}>
-              <Text style={styles.memberName}>
-                {m.name}
-                {ROLE_META[m.role].icon ? ` ${ROLE_META[m.role].icon}` : ''}
-              </Text>
-              <Text style={styles.memberSub}>
-                {m.monthHp} HP · {m.activeDays} active days
-              </Text>
+        {MY_CLAN_MEMBERS.map((m, i) => {
+          const isMe = m.id === 'self';
+          const open = openMember === m.id;
+          const tally = reactions[m.id] ?? {};
+          return (
+            <View
+              key={m.id}
+              style={[i !== MY_CLAN_MEMBERS.length - 1 && styles.memberBorder]}
+            >
+              <View style={styles.memberRow}>
+                {/* Tapping a member opens their reactions. You can't react to
+                    yourself, so your own row stays inert. */}
+                <TouchableOpacity
+                  style={styles.memberMain}
+                  disabled={isMe}
+                  onPress={() => setOpenMember((o) => (o === m.id ? null : m.id))}
+                  activeOpacity={0.7}
+                >
+                  <Avatar emoji={m.avatar} size={34} />
+                  <View style={{ flex: 1, marginLeft: spacing.sm }}>
+                    <Text style={styles.memberName}>
+                      {m.name}
+                      {ROLE_META[m.role].icon ? ` ${ROLE_META[m.role].icon}` : ''}
+                    </Text>
+                    <Text style={styles.memberSub}>
+                      {m.monthHp} HP · {m.activeDays} active days
+                      {totalReactions(tally) > 0 ? ` · ${totalReactions(tally)} reactions` : ''}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                {myRole === 'owner' && m.role === 'member' && (
+                  <TouchableOpacity onPress={() => handlePromote(m.id)}>
+                    <Text style={styles.memberAction}>Make admin</Text>
+                  </TouchableOpacity>
+                )}
+                {canRemoveMember(me, m).allowed && (
+                  <TouchableOpacity
+                    onPress={() => handleRemove(m.id)}
+                    style={{ marginLeft: spacing.md }}
+                  >
+                    <Text style={styles.memberRemove}>Remove</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {open && !isMe && (
+                <View style={styles.memberReactions}>
+                  <ReactionRow
+                    tally={tally}
+                    sentToday={totalReactions(tally)}
+                    onReact={(k) =>
+                      setReactions((prev) => ({ ...prev, [m.id]: addReaction(prev[m.id] ?? {}, k) }))
+                    }
+                  />
+                </View>
+              )}
             </View>
-            {myRole === 'owner' && m.role === 'member' && (
-              <TouchableOpacity onPress={() => handlePromote(m.id)}>
-                <Text style={styles.memberAction}>Make admin</Text>
-              </TouchableOpacity>
-            )}
-            {canRemoveMember(me, m).allowed && (
-              <TouchableOpacity onPress={() => handleRemove(m.id)} style={{ marginLeft: spacing.md }}>
-                <Text style={styles.memberRemove}>Remove</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ))}
+          );
+        })}
       </Card>
       <Text style={styles.capNote}>
         One owner ({ROLE_META.owner.icon} the person who created it, who can’t be removed).
@@ -265,7 +304,9 @@ const makeStyles = (colors: Palette) =>
   multValue: { ...typography.h2, color: colors.sweat },
 
   memberRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.md },
+  memberMain: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   memberBorder: { borderBottomWidth: 1, borderBottomColor: colors.border },
+  memberReactions: { paddingHorizontal: spacing.md, paddingBottom: spacing.md },
   memberName: { ...typography.bodyBold, color: colors.text },
   memberSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
   memberAction: { ...typography.caption, color: colors.electric },

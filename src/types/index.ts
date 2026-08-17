@@ -280,4 +280,14 @@ export interface MonthHistoryEntry {
   tier: TierKey;
   /** Set when this month is where the tier was first reached. */
   reachedTier?: boolean;
+  /** Days that counted toward `hp`. The current month is partial. */
+  days: number;
+  /**
+   * True when this month's HP *per day* beat the month before it.
+   *
+   * Per day, not total — otherwise every partial month reads as a collapse.
+   * Undefined for the first month, which has nothing to improve on. Never set
+   * to false-as-a-signal: a month that didn't improve simply isn't marked.
+   */
+  improvedOnPrev?: boolean;
 }

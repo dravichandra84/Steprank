@@ -676,7 +676,9 @@ Ranked by likely impact per unit of effort.
 
 **6. Active minutes as a first-class metric alongside steps.** More inclusive (wheelchair users, swimmers, cyclists, older users), and matches the WHO's own guideline framing.
 
-**7. Rest-day intelligence.** The app currently treats rest as neutral. It could go further and actively *recommend* a rest day after a heavy streak — a health app that only ever says "more" is not a health app.
+**7. Rest-day intelligence.** ✅ **Built** — `src/data/coach.ts`. The app no longer just treats rest as neutral; it recommends one. A streak of 10+ days with 6 of the last 7 active produces a `rest` nudge, and that nudge outranks every other suggestion the coach can make, including "you're 5 points off a full day". That priority ordering *is* the feature — a coach that says "nearly there" to someone on day fourteen is the thing this note was written against.
+
+Everything else about it follows from the constraints already in this document: one nudge at a time (never a list), `null` as the common output (silence over nagging, the `CHEER_DAILY_LIMIT` reasoning applied to the app's own voice), no grading of a short night or a missed day, nothing about bodies or food quality, and no health claims. It is in-app only — push notifications remain out of Phase 1 scope. The simulation asserts the rest-priority and the before-6am silence, because both regress invisibly: a coach that quietly stops recommending rest just looks like a coach with less to say.
 
 **8. City expansion sequencing.** Don't launch a new city on geography. Launch it by recruiting 5–10 clans first (a running club, two apartment complexes, an office), then switch on zone boards once there's density. Clan-first expansion is repeatable; leaderboard-first isn't.
 

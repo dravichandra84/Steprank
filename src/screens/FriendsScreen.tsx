@@ -2,6 +2,8 @@ import { useState, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
+import { ReactionRow } from '../components/ReactionRow';
+import { ReactionKey, ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
@@ -51,10 +53,21 @@ export default function FriendsScreen() {
   const incoming = sorted.filter((l) => l.state === 'invite_received');
   const outgoing = sorted.filter((l) => l.state === 'invite_sent');
 
+  const family = linked.filter((l) => l.kinship === 'family');
+  const mates = linked.filter((l) => l.kinship !== 'family');
+
   const cheer = (id: string) =>
     setLinks((prev) =>
       prev.map((l) => (l.id === id ? { ...l, cheersSentToday: l.cheersSentToday + 1 } : l))
     );
+
+  // Reactions are local and reset on reload — Phase 1 has no backend, and the
+  // cheers above behave the same way. The tally IS the sent-today count, since
+  // everything in it was added by this user in this session.
+  const [reactions, setReactions] = useState<Record<string, ReactionTally>>({});
+
+  const react = (id: string, key: ReactionKey) =>
+    setReactions((prev) => ({ ...prev, [id]: addReaction(prev[id] ?? {}, key) }));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
@@ -96,18 +109,48 @@ export default function FriendsScreen() {
           </>
         )}
 
-        <Text style={styles.sectionLabel}>TODAY</Text>
+        {/* Family and friends are split into two sections.
+            `Kinship` already existed on FriendLink and was cosmetic — a pill on
+            the card, nothing more. Grouping by it is still cosmetic: no
+            mechanic reads kinship, family is not ranked differently, and
+            nothing about the split touches scoring. It's a way to find your
+            people in a list, which is what the cap of 20 assumes the list is
+            for. If a scoring rule ever keys off kinship, that's the line. */}
+        {family.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>FAMILY</Text>
+            {family.map((l) => (
+              <FriendCard
+                key={l.id}
+                link={l}
+                now={now}
+                open={openId === l.id}
+                onToggle={() => setOpenId((o) => (o === l.id ? null : l.id))}
+                onCheer={() => cheer(l.id)}
+                tally={reactions[l.id] ?? {}}
+                onReact={(k) => react(l.id, k)}
+              />
+            ))}
+          </>
+        )}
 
-        {linked.map((l) => (
-          <FriendCard
-            key={l.id}
-            link={l}
-            now={now}
-            open={openId === l.id}
-            onToggle={() => setOpenId((o) => (o === l.id ? null : l.id))}
-            onCheer={() => cheer(l.id)}
-          />
-        ))}
+        {mates.length > 0 && (
+          <>
+            <Text style={styles.sectionLabel}>FRIENDS</Text>
+            {mates.map((l) => (
+              <FriendCard
+                key={l.id}
+                link={l}
+                now={now}
+                open={openId === l.id}
+                onToggle={() => setOpenId((o) => (o === l.id ? null : l.id))}
+                onCheer={() => cheer(l.id)}
+                tally={reactions[l.id] ?? {}}
+                onReact={(k) => react(l.id, k)}
+              />
+            ))}
+          </>
+        )}
 
         {outgoing.length > 0 && (
           <>
@@ -158,12 +201,16 @@ function FriendCard({
   open,
   onToggle,
   onCheer,
+  tally,
+  onReact,
 }: {
   link: FriendLink;
   now: Date;
   open: boolean;
   onToggle: () => void;
   onCheer: () => void;
+  tally: ReactionTally;
+  onReact: (key: ReactionKey) => void;
 }) {
   const c = useTheme();
   const styles = useStyles();
@@ -267,6 +314,18 @@ function FriendCard({
               {link.cheersSentToday} of {CHEER_DAILY_LIMIT} sent today
             </Text>
           )}
+
+          {/* Reactions sit under the cheer, inside the same disclosure. A
+              reaction is lighter than a cheer — it lands on their day rather
+              than pinging them — so it reads second. */}
+          <View style={styles.reactWrap}>
+            <ReactionRow
+              tally={tally}
+              sentToday={totalReactions(tally)}
+              connected={link.state === 'linked'}
+              onReact={onReact}
+            />
+          </View>
         </View>
       )}
     </View>
@@ -388,6 +447,12 @@ const makeStyles = (colors: Palette) =>
   cheerText: { ...typography.captionBold, color: colors.primary },
   cheerTextOff: { color: colors.textFaint, fontWeight: '400' },
   cheerCount: { ...typography.tiny, color: colors.textFaint, textAlign: 'center', marginTop: 6, fontWeight: '400' },
+  reactWrap: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
 
   inviteCard: {
     flexDirection: 'row',

@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
-import { Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Linking, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Card, Pill, ProgressBar } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { CHECKIN_GRACE_MIN, ClanEvent, EVENT_META } from '../data/mockData';
+import { AUDIENCE_META, eventLinkFor } from '../data/community';
 
 /**
  * Opens the venue in the device's native maps app.
@@ -32,6 +33,33 @@ export function openDirections(lat: number, lng: number, label: string) {
   const webFallback = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
   Linking.openURL(nativeUrl || webFallback).catch(() => Linking.openURL(webFallback));
+}
+
+/**
+ * Hands the event to the OS share sheet.
+ *
+ * docs/SPEC.md chose share-out over an in-app feed deliberately — "the app
+ * composes a card and hands it to the OS share sheet… works with a 200-person
+ * group". This is that, for a single event.
+ *
+ * The message leads with the details rather than the link, because most of
+ * these land in a WhatsApp group where the human-readable part is what people
+ * actually read. Note what is NOT in it: no step counts, no HP, no member
+ * names. An event invitation is about a time and a place.
+ */
+export async function shareEvent(event: ClanEvent) {
+  const audience = AUDIENCE_META[event.openTo];
+  const message = [
+    `${EVENT_META[event.kind].icon} ${event.title}`,
+    `${fmtWhen(event.startsAt)}`,
+    `${event.venue}`,
+    '',
+    `${audience.icon} ${audience.detail}`,
+    '',
+    `Join us: ${eventLinkFor(event.id)}`,
+  ].join('\n');
+
+  await Share.share({ message });
 }
 
 function fmtWhen(iso: string) {
@@ -98,6 +126,15 @@ export function EventCard({ event }: { event: ClanEvent }) {
           activeOpacity={0.8}
         >
           <Text style={styles.btnGhostText}>Directions</Text>
+        </TouchableOpacity>
+
+        {/* Share-out, per SPEC's "share sheet, not a feed" decision. */}
+        <TouchableOpacity
+          style={[styles.btn, styles.btnGhost]}
+          onPress={() => shareEvent(event)}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.btnGhostText}>Share</Text>
         </TouchableOpacity>
 
         {event.iCheckedIn ? (

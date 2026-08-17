@@ -29,7 +29,7 @@ import {
   scoreMonth,
 } from './scoring';
 import { TierKey, nextTier, tierFor, tierProgress } from './tiers';
-import { Community, CommunityMember } from './community';
+import { Community, CommunityMember, EventAudience } from './community';
 
 // Deterministic PRNG so mock data is stable across reloads within a run.
 function mulberry32(seed: number) {
@@ -481,7 +481,14 @@ const MONTH_SHAPE: { label: string; activeDays: number; streak: number; steps: n
   { label: 'Aug', activeDays: 12, streak: 12, steps: 9000 }, // partial — 16 days in
 ];
 
-const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
+/**
+ * Days counted for each month. August is 16, not 31 — the mock "today" is the
+ * 16th, so the current month is deliberately partial.
+ *
+ * Exported because any month-over-month comparison is wrong without it. See
+ * `monthMomentum()`.
+ */
+export const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
 
 /**
  * Every month, scored through the real engine, with its pillar split kept.
@@ -499,6 +506,9 @@ const MONTHS = (() => {
     const days = MONTH_LENGTHS[i];
     const pillars = { heart: 0, soul: 0, mind: 0 };
 
+    let bestDay = 0;
+    let perfectDays = 0;
+
     const dailyTotals = Array.from({ length: days }, (_, d) => {
       const active = d < m.activeDays;
       const steps = active ? m.steps : Math.round(m.steps * 0.2);
@@ -508,6 +518,8 @@ const MONTHS = (() => {
         sleepConsistency: 60 + i * 4,
         mealsLogged: active ? 2 : 1,
       });
+      bestDay = Math.max(bestDay, day.total);
+      if (day.total >= MY_DAILY_TARGET.idealHealthPoints) perfectDays++;
       // Attribute the day's pillars in the proportion they were EARNED, so a
       // capped day doesn't credit pillars beyond what the cap actually paid.
       const scale = day.raw > 0 ? day.total / day.raw : 0;
@@ -534,14 +546,27 @@ const MONTHS = (() => {
         month: `2026-${String(i + 1).padStart(2, '0')}`,
         label: m.label,
         hp: month.total,
+        days,
         tier: tierFor(running).key,
         reachedTier: tierFor(running).key !== tierFor(before).key,
       } as MonthHistoryEntry,
       score: month,
       pillars,
+      bestDay,
+      perfectDays,
     };
   });
 })();
+
+// Mark the months that improved on the one before, comparing HP PER DAY. Done
+// in a second pass because it needs the previous month's finished entry.
+// August is 16 days against July's 31 — on raw totals it would look like a
+// collapse, which is a fact about the calendar and not about the user.
+MONTHS.forEach((m, i) => {
+  if (i === 0) return; // nothing to improve on
+  const prev = MONTHS[i - 1].entry;
+  m.entry.improvedOnPrev = m.entry.hp / m.entry.days > prev.hp / prev.days;
+});
 
 /** Newest first, the order the profile renders. */
 export const MONTH_HISTORY: MonthHistoryEntry[] = MONTHS.map((m) => m.entry).reverse();
@@ -549,6 +574,59 @@ export const MONTH_HISTORY: MonthHistoryEntry[] = MONTHS.map((m) => m.entry).rev
 /** The year total IS the sum of the months. It cannot drift from them. */
 export const YEAR_HP_DERIVED = MONTH_HISTORY.reduce((s, m) => s + m.hp, 0);
 export const MONTH_HP_DERIVED = MONTH_HISTORY[0].hp;
+
+export interface MonthMomentum {
+  /**
+   * Change in HP *per day* against last month, as a percentage.
+   *
+   * Positive means the user is genuinely earning at a faster rate. Negative is
+   * real too — it is just never rendered (see below).
+   */
+  deltaPct: number;
+  /** Days counted on each side. The reason the comparison can be trusted. */
+  daysThisMonth: number;
+  daysLastMonth: number;
+  /** The only thing the UI acts on. */
+  improving: boolean;
+}
+
+/**
+ * Month-over-month momentum, measured as PACE — HP per day — not as a total.
+ *
+ * ── WHY PACE AND NOT THE RAW TOTAL ────────────────────────────────────────
+ * The current month is nearly always partial. Today is the 16th, so August has
+ * 16 days of earning against July's 31. Comparing the totals gives -58%, and
+ * that number describes the calendar, not the person: the same user, moving
+ * exactly as much every single day, would "decline" 58% on the 16th of every
+ * month and then recover by the 31st. Per-day pace says -19%, which is the
+ * actual change in behaviour.
+ *
+ * If you are reading this because the number looks small and you are tempted
+ * to compare `hp` directly: that is the bug this function exists to prevent.
+ *
+ * ── WHY DECLINES ARE COMPUTED BUT NOT SHOWN ───────────────────────────────
+ * `improving` is false on a down month and the UI renders nothing at all — no
+ * arrow, no grey, no muted styling. A down month is usually a holiday, an
+ * illness, or a fortnight of work, and this app's whole documented stance is
+ * that a shortfall is not a failure state to be reported back at the user.
+ * The number is still returned so a future surface (a private trend view, the
+ * coach) can use it without recomputing it — but the leaderboard-adjacent
+ * stats row does not.
+ */
+export function monthMomentum(): MonthMomentum {
+  // MONTH_HISTORY is newest-first; MONTH_LENGTHS is chronological.
+  const daysThisMonth = MONTH_LENGTHS[MONTH_LENGTHS.length - 1];
+  const daysLastMonth = MONTH_LENGTHS[MONTH_LENGTHS.length - 2];
+
+  const thisPace = MONTH_HISTORY[0].hp / daysThisMonth;
+  const lastPace = MONTH_HISTORY[1].hp / daysLastMonth;
+
+  const deltaPct = lastPace > 0 ? Math.round((thisPace / lastPace - 1) * 100) : 0;
+
+  return { deltaPct, daysThisMonth, daysLastMonth, improving: deltaPct > 0 };
+}
+
+export const MONTH_MOMENTUM = monthMomentum();
 
 /**
  * Lifetime Health Points.
@@ -1072,8 +1150,15 @@ export interface ClanEvent {
   clanName: string;
   /** Only owners and admins create events. */
   createdByRole: 'owner' | 'admin';
-  /** 'community' = our clan only. 'nearby' = any clan in the zone. */
-  openTo: 'community' | 'nearby';
+  /**
+   * 'community' = our clan only. 'nearby' = any clan in the zone.
+   *
+   * Uses `EventAudience` from community.ts rather than re-declaring the union.
+   * It was written out inline here, which meant `canCheckIn` and this type
+   * could drift apart silently — and `canCheckIn` is the authorisation check
+   * for anyone arriving from a shared link.
+   */
+  openTo: EventAudience;
   kind: EventKind;
   title: string;
   venue: string;
@@ -1123,10 +1208,15 @@ export const EVENTS: ClanEvent[] = [
   },
   {
     id: 'e2',
-    clanId: 'c1',
-    clanName: 'Prestige Lakeside Walkers',
+    // Our own clan's event, so it must carry OUR id. It said 'c1' — an id no
+    // clan in the app has — which meant canCheckIn() treated the user as a
+    // visitor to their own clan dinner. Harmless while every event was
+    // 'nearby'; a silent lockout the moment one wasn't. Referencing MY_CLAN.id
+    // rather than retyping it is what stops that recurring.
+    clanId: MY_CLAN.id,
+    clanName: MY_CLAN.name,
     createdByRole: 'admin',
-    openTo: 'nearby',
+    openTo: 'community',
     kind: 'meal',
     title: 'Clan dinner — South Indian thali',
     venue: 'Adigas, Whitefield',
@@ -1143,10 +1233,13 @@ export const EVENTS: ClanEvent[] = [
   },
   {
     id: 'e3',
+    // Another clan's members-only event — the case that must be REFUSED.
+    // Every mock event used to be 'nearby', so the refusal branch of
+    // canCheckIn() rendered nowhere and could not be checked.
     clanId: 'c3',
     clanName: 'Office — 4th Floor',
     createdByRole: 'admin',
-    openTo: 'nearby',
+    openTo: 'community',
     kind: 'walk',
     title: 'Lunch walk — Ulsoor Lake',
     venue: 'Ulsoor Lake, north gate',
@@ -1429,9 +1522,43 @@ export interface PersonalRecord {
   isRecent?: boolean;
 }
 
+/**
+ * The records the engine can answer for itself.
+ *
+ * Best month said 1,840 HP while the month-by-month chart two sections below it
+ * on the SAME screen showed July at 5,198, and "perfect days" claimed 26 in a
+ * month the generator gives 24 active days. A personal record contradicting the
+ * chart under it is worse than no record at all — the whole point of a record
+ * is that it is the true maximum.
+ */
+const BEST_MONTH = MONTHS.reduce((best, m) => (m.entry.hp > best.entry.hp ? m : best));
+const BEST_DAY = MONTHS.reduce((best, m) => (m.bestDay > best.bestDay ? m : best));
+const MOST_PERFECT = MONTHS.reduce((best, m) => (m.perfectDays > best.perfectDays ? m : best));
+
+const monthName = (label: string) => `${label} 2026`;
+
+/** The month with the busiest days, and that step count. Kept together so the
+ *  figure and the date it is attributed to can't come from different months. */
+const STEPPIEST = MONTH_SHAPE.reduce((best, m) => (m.steps > best.steps ? m : best));
+
+/** Seven days at the best month's pace — the best week the mock can support. */
+const BEST_WEEK_HP = Math.round((BEST_MONTH.entry.hp / BEST_MONTH.entry.days) * 7);
+
 export const PERSONAL_RECORDS: PersonalRecord[] = [
-  { key: 'best_day', label: 'Best day', icon: '⚡', value: '118 HP', when: '12 July 2026' },
-  { key: 'best_month', label: 'Best month', icon: '📅', value: '1,840 HP', when: 'July 2026' },
+  {
+    key: 'best_day',
+    label: 'Best day',
+    icon: '⚡',
+    value: `${BEST_DAY.bestDay} HP`,
+    when: monthName(BEST_DAY.entry.label),
+  },
+  {
+    key: 'best_month',
+    label: 'Best month',
+    icon: '📅',
+    value: `${BEST_MONTH.entry.hp.toLocaleString()} HP`,
+    when: monthName(BEST_MONTH.entry.label),
+  },
   {
     key: 'longest_streak',
     label: 'Longest streak',
@@ -1439,14 +1566,35 @@ export const PERSONAL_RECORDS: PersonalRecord[] = [
     value: `${STREAK.longest} days`,
     when: 'Apr – May 2026',
   },
-  { key: 'most_steps', label: 'Most steps in a day', icon: '👣', value: '28,412', when: '9 June 2026' },
-  { key: 'best_week', label: 'Best week', icon: '🗓️', value: '612 HP', when: 'Week of 6 July' },
+  // Both of these were literals that the engine contradicts: 28,412 steps is
+  // 3x the busiest day MONTH_SHAPE produces, and a 612 HP "best week" is below
+  // an ORDINARY July week at that month's pace (~1,174) — a record lower than
+  // the average is worse than no record.
+  //
+  // MONTH_SHAPE gives every active day in a month the same step count, so there
+  // is no day-to-day variance to find a true peak in. These derive from the
+  // best month instead, which is the honest answer the mock can support. Adding
+  // per-day variance to the generator would make both of these sharper.
+  {
+    key: 'most_steps',
+    label: 'Most steps in a day',
+    icon: '👣',
+    value: STEPPIEST.steps.toLocaleString(),
+    when: monthName(STEPPIEST.label),
+  },
+  {
+    key: 'best_week',
+    label: 'Best week',
+    icon: '🗓️',
+    value: `${BEST_WEEK_HP.toLocaleString()} HP`,
+    when: monthName(BEST_MONTH.entry.label),
+  },
   {
     key: 'perfect_days',
     label: 'Perfect days in a month',
     icon: '🎯',
-    value: '26 days',
-    when: 'July 2026',
+    value: `${MOST_PERFECT.perfectDays} days`,
+    when: monthName(MOST_PERFECT.entry.label),
     isRecent: true,
   },
 ];
@@ -1487,7 +1635,18 @@ export interface RangeStats {
  * kind of quiet contradiction users notice and can't unsee.
  */
 const RANGE_STATS: Record<StatRange, RangeStats> = {
-  month: { steps: 218_400, distanceKm: 162, activeDays: 14, hp: MONTH_HP_DERIVED, deltaPct: 12 },
+  // `deltaPct` was a hardcoded 12 here, in a file whose comments argue against
+  // exactly that. It is now the real pace comparison — including when that is
+  // negative, which the UI declines to render.
+  month: {
+    steps: 218_400,
+    distanceKm: 162,
+    activeDays: 14,
+    hp: MONTH_HP_DERIVED,
+    deltaPct: MONTH_MOMENTUM.deltaPct,
+  },
+  // Still a literal, and honestly so: `memberSince` is 2026-01-14, so there is
+  // no previous year to compare against. Derive this the moment there is one.
   year: { steps: 2_940_600, distanceKm: 2_186, activeDays: 168, hp: YEAR_HP_DERIVED, deltaPct: 31 },
   all: {
     steps: LIFETIME_STATS.totalSteps,

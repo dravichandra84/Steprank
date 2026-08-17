@@ -168,12 +168,18 @@ export default function ProfileScreen({ navigation }: Props) {
         <StatBox label="Active days" value={String(stats.activeDays)} />
       </View>
 
-      {stats.deltaPct !== null && (
+      {/* Gains only, by design.
+
+          A down month is nearly always a holiday, an illness, or a fortnight
+          where work won — and this app does not report shortfalls back at
+          people. So there is no down state here: not a red arrow, not a grey
+          one, nothing at all. The comparison is per DAY (see monthMomentum),
+          which is why the suffix says so — a pace figure sitting unlabelled
+          next to a raw HP total would read as a claim about the total. */}
+      {stats.deltaPct !== null && stats.deltaPct > 0 && (
         <Text style={styles.delta}>
-          <Text style={{ color: stats.deltaPct >= 0 ? c.primary : c.textDim }}>
-            {stats.deltaPct >= 0 ? '↑' : '↓'} {Math.abs(stats.deltaPct)}%
-          </Text>{' '}
-          vs the previous {range === 'month' ? 'month' : 'year'}
+          <Text style={{ color: c.primary }}>↑ {stats.deltaPct}%</Text> ahead of last{' '}
+          {range === 'month' ? 'month' : 'year'}, per day
         </Text>
       )}
 
@@ -268,7 +274,12 @@ export default function ProfileScreen({ navigation }: Props) {
                   ]}
                 />
               </View>
-              <Text style={styles.monthHp}>{h.hp.toLocaleString()}</Text>
+              <Text style={styles.monthHp}>
+                {h.hp.toLocaleString()}
+                {/* Faster per day than the month before. Months that didn't
+                    improve carry no mark — there is no down arrow here. */}
+                {h.improvedOnPrev ? <Text style={styles.improved}> ▲</Text> : null}
+              </Text>
               <Text style={styles.monthTier}>
                 {tier.icon}
                 {h.reachedTier ? <Text style={styles.reached}> ↑</Text> : null}
@@ -278,8 +289,9 @@ export default function ProfileScreen({ navigation }: Props) {
         })}
       </Card>
       <Text style={styles.footnote}>
-        ↑ marks the month you first reached that tier. Tiers reset each January; your lifetime
-        total in the ledger never does.
+        ▲ marks a month that earned faster per day than the one before — the current month is
+        still part-way through, so it's compared by pace, not total. ↑ marks the month you first
+        reached that tier. Tiers reset each January; your lifetime total in the ledger never does.
       </Text>
 
       {/* ── PRIVATE TOOLS ────────────────────────────────────────────────
@@ -484,6 +496,7 @@ const makeStyles = (colors: Palette) =>
   monthHp: { ...typography.captionBold, color: colors.text, width: 48, textAlign: 'right' },
   monthTier: { fontSize: 14, width: 34, textAlign: 'right' },
   reached: { color: colors.primary, fontWeight: '900' },
+  improved: { color: colors.primary, fontSize: 10 },
 
   footnote: {
     ...typography.tiny,

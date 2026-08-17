@@ -4,7 +4,7 @@ import { useTheme } from '../theme/ThemeContext';
 import TodayScreen from '../screens/TodayScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import SessionScreen from '../screens/SessionScreen';
-import ClanScreen from '../screens/ClanScreen';
+import ClanNavigator from './ClanNavigator';
 import ProfileNavigator from './ProfileNavigator';
 import { MainTabParamList } from './types';
 
@@ -41,7 +41,8 @@ export default function MainTabs() {
       <Tab.Screen name="Session" component={SessionScreen} />
       {/* Leaderboard sits dead centre — it's the showcase of the app. */}
       <Tab.Screen name="Leaderboard" component={LeaderboardScreen} />
-      <Tab.Screen name="Clan" component={ClanScreen} />
+      {/* A stack, not a bare screen — shared event links need a route to open. */}
+      <Tab.Screen name="Clan" component={ClanNavigator} options={{ title: 'Clan' }} />
       <Tab.Screen name="ProfileStack" component={ProfileNavigator} options={{ title: 'Profile' }} />
     </Tab.Navigator>
   );

@@ -4,8 +4,20 @@ export type MainTabParamList = {
   Today: undefined;
   Session: undefined;
   Leaderboard: undefined;
-  Clan: undefined;
+  Clan: NavigatorScreenParams<ClanStackParamList>;
   ProfileStack: NavigatorScreenParams<ProfileStackParamList>;
+};
+
+/**
+ * Clan became a stack when events got shareable links.
+ *
+ * A shared `steprank://event/<id>` has to land somewhere, and a bare tab screen
+ * has no route to land on. The tab still opens on `ClanHome`, so nothing about
+ * the everyday path changed.
+ */
+export type ClanStackParamList = {
+  ClanHome: undefined;
+  EventDetail: { eventId: string };
 };
 
 /**

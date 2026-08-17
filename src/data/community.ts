@@ -305,6 +305,32 @@ export function joinWebLinkFor(code: string): string {
   return `https://steprank.app/join/${code}`;
 }
 
+/**
+ * The deep link for a single event.
+ *
+ * Resolved by the `linking` config in navigation/RootNavigator.tsx, which opens
+ * the Clan tab on that event. Whether the person who follows it may actually
+ * check in is a separate question, answered by `canCheckIn` below — a link is
+ * an invitation to look, not an entitlement to score.
+ */
+export function eventLinkFor(eventId: string): string {
+  return `steprank://event/${eventId}`;
+}
+
+/**
+ * Web fallback for an event.
+ *
+ * ⚠️ This URL does NOT open the app. Universal links need
+ * `ios.associatedDomains` plus an `apple-app-site-association` file served from
+ * steprank.app, and the Android equivalent — a deployment task, not an app one,
+ * and there is no such domain yet. Until then this is a plain web address that
+ * happens to be shaped correctly, and it is shared as readable context beside
+ * the real `steprank://` link rather than as the thing people are meant to tap.
+ */
+export function eventWebLinkFor(eventId: string): string {
+  return `https://steprank.app/e/${eventId}`;
+}
+
 // ══════════════════════════ THE COMMUNITY ══════════════════════════
 
 export interface Community {

@@ -36,12 +36,14 @@ import {
 import { MealCard } from '../components/MealCard';
 import { BADGE_STATS, RARITY, badgeBonusHp, nextBadges } from '../data/badges';
 import { LevelBackdrop, LevelHeader } from '../components/LevelHeader';
+import { CoachCard } from '../components/CoachCard';
 import { daysUntilMonthReset } from '../data/tiers';
 import { dailyTargetFor, ageFromBirthYear } from '../data/ageTargets';
 import { rankedMembers } from '../data/community';
 import { HEALTH, POINTS } from '../data/points';
 import { multiplierFor } from '../data/multiplier';
 import { currentWeather } from '../data/weather';
+import { coachNudge } from '../data/coach';
 import { displayName } from '../data/identity';
 import { FRIEND_LINKS, MY_TIME_ZONE } from '../data/mockData';
 import { localClock, readFriendDay, sortLinks } from '../data/friends';
@@ -94,6 +96,22 @@ export default function TodayScreen() {
 
   const now = new Date();
   const friends = sortLinks(FRIEND_LINKS).filter((l) => l.state === 'linked');
+
+  // ── The coach ───────────────────────────────────────────────────────────
+  // At most one nudge, and often none — see data/coach.ts for why silence is
+  // the design rather than a gap in it.
+  const nudge = coachNudge({
+    hour: now.getHours(),
+    todayPoints: score.total,
+    idealPoints: target.idealHealthPoints,
+    streakDays: STREAK.current,
+    freezeDaysAvailable: STREAK.freezeDaysAvailable,
+    activeDaysLast7: STREAK.last7Days.filter((d) => d.hitGoal).length,
+    idleHours: MOVEMENT_TOTALS.idleHours,
+    weather,
+    isRestDay: STREAK.last7Days[STREAK.last7Days.length - 1]?.isRestDay ?? false,
+  });
+  const [dismissed, setDismissed] = useState<string | null>(null);
 
   const pillars = [
     {
@@ -200,8 +218,16 @@ export default function TodayScreen() {
         </View>
       </Card>
 
+      {/* `layout` so the card slides rather than hard-jumping when it is
+          dismissed, and so everything below it follows. */}
+      {nudge && dismissed !== nudge.id && (
+        <Animated.View layout={LAYOUT} style={{ marginTop: spacing.md }}>
+          <CoachCard nudge={nudge} onDismiss={() => setDismissed(nudge.id)} />
+        </Animated.View>
+      )}
+
       {/* Everything below is collapsed by default. */}
-      <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+      <Animated.View layout={LAYOUT} style={{ gap: spacing.md, marginTop: spacing.md }}>
         {/* These three are titled by the METRIC they show, not by the pillar.
             They used to read "Heart Points — 4,500", where 4,500 was the step
             count and the user's actual heart points were 37; the Leaderboard
@@ -393,7 +419,7 @@ export default function TodayScreen() {
             })}
           </View>
         </Collapsible>
-      </View>
+      </Animated.View>
 
       {/* Friends & family. A strip, not a board — no ranks, no positions, and
           ordering is never numbered. Each avatar carries the friend's own local

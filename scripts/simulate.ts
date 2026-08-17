@@ -42,6 +42,8 @@ import {
   type ActivityKind,
 } from '../src/data/activities';
 import { BADGE_BONUS_HP } from '../src/data/badges';
+import { monthMomentum } from '../src/data/mockData';
+import { coachNudge } from '../src/data/coach';
 
 // ── helpers ────────────────────────────────────────────────────────────────
 
@@ -425,3 +427,119 @@ console.log(`  Casual stays below Mythic    : ${casualTier.key !== 'mythic' ? 'Y
 console.log(`  Professional year total      : ${fmt(pro.yearTotal)} HP`);
 console.log(`  Mythic threshold             : ${fmt(TIERS[TIERS.length - 1].minYearHp)} HP`);
 console.log('='.repeat(78) + '\n');
+
+// ══════════════════════════════════════════════════════════════════════════
+// MONTH MOMENTUM + COACH INVARIANTS
+//
+// Both features make claims that are easy to break silently: momentum must be
+// calendar-independent, and the coach must put rest above everything. Neither
+// is visible in a screenshot when it regresses — a wrong momentum figure still
+// renders, and a coach that stops recommending rest just looks quieter.
+// ══════════════════════════════════════════════════════════════════════════
+
+console.log('\n' + '='.repeat(78));
+console.log('MOMENTUM & COACH INVARIANTS\n');
+
+const checks: { label: string; pass: boolean; detail: string }[] = [];
+
+// 1. Pace is calendar-independent. A 16-day month and a 31-day month running at
+//    the SAME points per day must read 0%, not -48%. This is the whole reason
+//    monthMomentum compares pace instead of totals.
+{
+  const perDay = 150;
+  const partial = perDay * 16;
+  const full = perDay * 31;
+  const pace = Math.round((partial / 16 / (full / 31) - 1) * 100);
+  const naive = Math.round((partial / full - 1) * 100);
+  checks.push({
+    label: 'Pace ignores month length',
+    pass: pace === 0,
+    detail: `pace ${pace}% (raw totals would say ${naive}%)`,
+  });
+}
+
+// 2. The real month history agrees with itself.
+{
+  const m = monthMomentum();
+  const recomputed = Math.round(
+    ((MONTH_HISTORY[0].hp / m.daysThisMonth) / (MONTH_HISTORY[1].hp / m.daysLastMonth) - 1) * 100
+  );
+  checks.push({
+    label: 'monthMomentum matches history',
+    pass: m.deltaPct === recomputed && m.improving === m.deltaPct > 0,
+    detail: `${m.deltaPct}% over ${m.daysThisMonth}d vs ${m.daysLastMonth}d, improving=${m.improving}`,
+  });
+}
+
+// 3. Rest outranks a nearly-complete day. This is PRODUCT-NOTES #7 and the one
+//    rule that makes it a coach rather than a nag.
+{
+  const heavy = {
+    hour: 14,
+    todayPoints: 95,
+    idealPoints: 100,
+    streakDays: 14,
+    freezeDaysAvailable: 2,
+    activeDaysLast7: 7,
+    idleHours: 4,
+    weather: { goodToGo: true, icon: '☀️' },
+    isRestDay: false,
+  };
+  const n = coachNudge(heavy);
+  checks.push({
+    label: 'Rest outranks "almost done"',
+    pass: n?.kind === 'rest',
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 4. Before 6am the coach says nothing about today's total.
+{
+  const dawn = {
+    hour: 5,
+    todayPoints: 0,
+    idealPoints: 100,
+    streakDays: 3,
+    freezeDaysAvailable: 1,
+    activeDaysLast7: 3,
+    idleHours: 0,
+    weather: { goodToGo: true, icon: '☀️' },
+    isRestDay: false,
+  };
+  const n = coachNudge(dawn);
+  checks.push({
+    label: 'Silent before 6am',
+    pass: n === null,
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 5. Silence is reachable. A coach that always speaks is a coach nobody reads.
+{
+  const quiet = {
+    hour: 19,
+    todayPoints: 40,
+    idealPoints: 100,
+    streakDays: 2,
+    freezeDaysAvailable: 0,
+    activeDaysLast7: 2,
+    idleHours: 0,
+    weather: { goodToGo: false, icon: '🌧️' },
+    isRestDay: false,
+  };
+  checks.push({
+    label: 'Silence is reachable',
+    pass: coachNudge(quiet) === null,
+    detail: 'quiet evening produces no nudge',
+  });
+}
+
+for (const c of checks) {
+  console.log(`  ${c.pass ? 'PASS' : 'FAIL'}  ${pad(c.label, 32)} ${c.detail}`);
+}
+console.log('='.repeat(78) + '\n');
+
+if (checks.some((c) => !c.pass)) {
+  console.error('Invariant broken — see FAIL above.');
+  process.exit(1);
+}

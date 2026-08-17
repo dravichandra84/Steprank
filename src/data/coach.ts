@@ -1,0 +1,224 @@
+/**
+ * The coach — one gentle, actionable nudge, or nothing at all.
+ *
+ * ── THE BRIEF ─────────────────────────────────────────────────────────────
+ * docs/PRODUCT-NOTES.md, "Ideas not yet committed" #7: *"The app currently
+ * treats rest as neutral. It could go further and actively recommend a rest day
+ * after a heavy streak — a health app that only ever says 'more' is not a
+ * health app."* That sentence is the whole reason this module exists, and it is
+ * why `rest` outranks every other nudge below.
+ *
+ * ── THE VOICE IS ALREADY DECIDED ──────────────────────────────────────────
+ * data/weather.ts sets it: *"A streak number at the top nags; a 'good window
+ * until 11am' prompt is information the person can act on."* Every string here
+ * describes a condition the reader can do something about. None of them
+ * exhorts, congratulates reflexively, or grades. If a line would survive being
+ * printed on a poster in a gym, it is the wrong line for this file.
+ *
+ * ── HARD RULES, ALL OF THEM LOAD-BEARING ──────────────────────────────────
+ *  1. AT MOST ONE nudge, ever. docs/SPEC.md's "one number per screen" applies
+ *     to advice too: a list of five suggestions is a chore, not a coach.
+ *  2. SILENCE IS A VALID ANSWER, and the common one. `coachNudge` returns null
+ *     whenever nothing is worth saying. `CHEER_DAILY_LIMIT = 3` exists in
+ *     friends.ts because "unlimited nudging is just nagging" — the same logic
+ *     binds the app when it speaks in its own voice.
+ *  3. NEVER GRADE. No "poor", no "behind", no "you missed", no red. A short
+ *     night, a rest day, a skipped meal and a quiet afternoon are all normal
+ *     states, not failures to be reported back.
+ *  4. NEVER SAY "MORE" UNCONDITIONALLY. See rule 1's source: after a heavy
+ *     streak the correct advice is to stop.
+ *  5. NOTHING ABOUT BODIES. No weight, no BMI, no body category, no calories,
+ *     no judgment of food. docs/PRODUCT-NOTES.md treats this as a hard rule
+ *     because gamified tracking is the mechanism implicated in disordered
+ *     eating — and a coach is exactly the surface that would breach it.
+ *  6. NO HEALTH CLAIMS. We measure activity and consistency, not health.
+ *     "Most consistent", never "healthiest" — a medical claim the data cannot
+ *     support.
+ *  7. BEFORE 6AM, SAY NOTHING ABOUT TODAY'S TOTAL. Same anchor as
+ *     friends.ts `dayProgress()`, for the same reason recorded there: a ring
+ *     that reads "0% at 5am, you're behind" is a false accusation.
+ */
+
+import { Weather } from './weather';
+
+export type NudgeKind =
+  /** A long streak plus a heavy recent load. The one that says stop. */
+  | 'rest'
+  /** A freeze day is banked and today is running out. Offered, never nagged. */
+  | 'streak_save'
+  /** Genuinely within reach of a full day. */
+  | 'close'
+  /** Several near-still hours have stacked up. */
+  | 'idle'
+  /** Conditions outside are good right now — the weather.ts job, personalised. */
+  | 'window'
+  /** Something actually went well. Rare on purpose. */
+  | 'celebrate';
+
+export interface Nudge {
+  /**
+   * Stable for a given day and kind, so dismissing one keeps it dismissed
+   * rather than having it reappear on the next render.
+   */
+  id: string;
+  kind: NudgeKind;
+  icon: string;
+  /** One sentence. Actionable, never graded. */
+  text: string;
+  /** Higher wins. Only the winner is ever shown. */
+  priority: number;
+}
+
+export interface CoachInput {
+  /** Local hour, 0-23. */
+  hour: number;
+  /** Points earned so far today. */
+  todayPoints: number;
+  /** A full day for this person — 100, whatever their age band. */
+  idealPoints: number;
+  /** Consecutive days at or above goal. */
+  streakDays: number;
+  /** Banked freeze days. */
+  freezeDaysAvailable: number;
+  /** Days in the last 7 that were active (not rest, hit goal). */
+  activeDaysLast7: number;
+  /** Hours awake today with almost no movement. */
+  idleHours: number;
+  /** Today's conditions, for the outdoor window. */
+  weather: Pick<Weather, 'goodToGo' | 'icon'>;
+  /** True when today is already logged as a rest day. */
+  isRestDay: boolean;
+}
+
+/** The 6am anchor from friends.ts. Before this, the day hasn't started. */
+export const DAY_STARTS_AT_HOUR = 6;
+
+/**
+ * A streak this long, with this many of the last 7 days active, is when the
+ * app should suggest stopping rather than continuing.
+ *
+ * 10 days and 6-of-7 is deliberately not aggressive — it fires for someone
+ * genuinely training hard, not for someone with a good fortnight. The point is
+ * that the suggestion exists at all, not that it fires often.
+ */
+export const REST_STREAK_DAYS = 10;
+export const REST_ACTIVE_DAYS_LAST_7 = 6;
+
+/** Below this fraction of a full day, "you're close" would be a lie. */
+const CLOSE_FRACTION = 0.7;
+
+/** Idle hours worth mentioning. Below this it's just a normal desk day. */
+const IDLE_HOURS_WORTH_SAYING = 3;
+
+/**
+ * Pick the single nudge worth showing, or null.
+ *
+ * Ordering is by `priority` and the order is the argument: rest above
+ * everything, then keeping a streak the user already earned, then the small
+ * actionable stuff, and celebration last because a coach that opens with praise
+ * every day stops meaning anything.
+ */
+export function coachNudge(input: CoachInput): Nudge | null {
+  const candidates: Nudge[] = [];
+  const remaining = Math.max(0, input.idealPoints - input.todayPoints);
+
+  // ── 1. Rest. Outranks everything, including a nearly-complete day. ───────
+  // This is the rule that makes it a coach. If someone has been going for ten
+  // days straight and six of the last seven were active, the useful thing to
+  // say is not "39 points to go".
+  if (
+    !input.isRestDay &&
+    input.streakDays >= REST_STREAK_DAYS &&
+    input.activeDaysLast7 >= REST_ACTIVE_DAYS_LAST_7
+  ) {
+    candidates.push({
+      id: `rest-${input.streakDays}`,
+      kind: 'rest',
+      icon: '🌙',
+      text: `${input.streakDays} days on the trot. A rest day won't break your streak — freeze days cover it, and recovery is where the training lands.`,
+      priority: 100,
+    });
+  }
+
+  // ── 2. A banked freeze day, late in the day, with the day incomplete. ────
+  // Offered as information, not as a warning. No countdown, no urgency.
+  if (
+    input.hour >= 20 &&
+    remaining > 0 &&
+    input.streakDays > 0 &&
+    input.freezeDaysAvailable > 0
+  ) {
+    candidates.push({
+      id: `freeze-${input.freezeDaysAvailable}`,
+      kind: 'streak_save',
+      icon: '❄️',
+      text: `You've got ${input.freezeDaysAvailable} freeze ${
+        input.freezeDaysAvailable === 1 ? 'day' : 'days'
+      } banked. Tonight's a fine night to spend one.`,
+      priority: 80,
+    });
+  }
+
+  // ── 3. Close to a full day. Only when it's true. ─────────────────────────
+  if (remaining > 0 && input.todayPoints >= input.idealPoints * CLOSE_FRACTION) {
+    candidates.push({
+      id: `close-${remaining}`,
+      kind: 'close',
+      icon: input.weather.goodToGo ? input.weather.icon : '👟',
+      text: input.weather.goodToGo
+        ? `${remaining} points off a full day, and it's good out there. A short walk would do it.`
+        : `${remaining} points off a full day. A short walk indoors would do it.`,
+      priority: 60,
+    });
+  }
+
+  // ── 4. Idle hours. The prompt PRODUCT-NOTES asked to keep gentle. ────────
+  // Phrased as the shape of the day, not as an accusation about it.
+  if (input.idleHours >= IDLE_HOURS_WORTH_SAYING && input.hour < 20) {
+    candidates.push({
+      id: `idle-${input.idleHours}`,
+      kind: 'idle',
+      icon: '🪑',
+      text: `${input.idleHours} quiet hours so far today. A few minutes on your feet breaks it up nicely.`,
+      priority: 40,
+    });
+  }
+
+  // ── 5. A good window. Lowest actionable priority — it's the least urgent
+  //      and weather already has its own line at the top of Today. ──────────
+  if (input.weather.goodToGo && remaining > 0 && input.hour < 18) {
+    candidates.push({
+      id: 'window',
+      kind: 'window',
+      icon: input.weather.icon,
+      text: `Good conditions out there right now — worth taking the walk while it lasts.`,
+      priority: 30,
+    });
+  }
+
+  // ── 6. Celebrate, only when the day is genuinely done. ───────────────────
+  if (remaining === 0) {
+    candidates.push({
+      id: 'done',
+      kind: 'celebrate',
+      icon: '✅',
+      text: input.streakDays > 1
+        ? `Full day done — that's ${input.streakDays} in a row. Anything else today is a bonus.`
+        : `Full day done. Anything else today is a bonus.`,
+      priority: 20,
+    });
+  }
+
+  // Rule 7: before the day starts, the only thing worth saying is a rest
+  // suggestion — which is about the days BEHIND you, not today's total. Every
+  // other nudge here reasons about progress so far, and at 5am there isn't any.
+  if (input.hour < DAY_STARTS_AT_HOUR) {
+    const rest = candidates.find((n) => n.kind === 'rest');
+    return rest ?? null;
+  }
+
+  if (candidates.length === 0) return null;
+
+  // Rule 1: exactly one.
+  return candidates.reduce((best, n) => (n.priority > best.priority ? n : best));
+}

@@ -364,6 +364,10 @@ All rewards remain **non-cash** pending legal review. Every claim passes **manua
 
 **The in-app feed is cut.** Communities already talk on WhatsApp; an in-app feed competes with that and loses, while adding a full moderation obligation.
 
+**Reactions are built; comments are not.** A fixed four-emoji set (👏 🔥 💪 🎉) sits on friends, family and clan members, capped at 3 per person per day. This does not re-open the decision above, because there is nothing to moderate — the vocabulary is four symbols chosen at build time, and all four react to *effort*, so none of them can be read as a comment on a body or an appearance. Free-text comments would be different in kind: user-authored content attached to another person's health data, which is exactly the obligation this section was written to avoid. If someone adds a text input to reactions, that is the line, and it needs the moderation answer first.
+
+**Event links.** Every clan event has a share button that hands the OS share sheet a readable card plus a `steprank://event/<id>` deep link — the same share-out-not-read-in shape as the clan invite. Following one opens the event, and `canCheckIn()` decides whether the visitor may actually join or is only looking: a 'nearby' event admits any clan in the zone, a 'community' event says plainly that it's for the host clan. Everyone still earns their own points into their own clan's total; a shared event means more people in the park, never merged standings.
+
 **What WhatsApp's API actually allows (checked Aug 2026):** a Groups API exists on the Cloud API, but groups are capped at **8 participants**, require an **Official Business Account (green tick)**, and can only be operated in groups the business itself created. Reading a user's existing group is impossible — end-to-end encryption — and unofficial scraping libraries violate WhatsApp's terms and get numbers banned.
 
 So the integration is **share-out, not read-in**: the app composes a card and hands it to the OS share sheet. No API, no per-message cost, no green-tick requirement, works with a 200-person group.
@@ -462,6 +466,8 @@ Prize boards are **monthly and annual**, per zone. Daily/weekly boards remain ar
 3. **Leaderboard** — opens with answers, not filters: your rank and your clan's rank side by side, your HP broken into Heart/Mind/Soul, then the individual board defaulting to **your area + your age band** (pickers below it, not above), then **All Stars** (every area, every age), then the **clan board**. See "Leaderboard structure" above for the full ordering and rationale.
 4. **Improvement board** — ranked by % above personal 30-day average, so a 4k/day user can beat a 20k/day user.
 5. **Profile** — identity, tier progress, ranged stats (month/year/all-time) with period deltas, personal records, badge case, month-by-month history.
+
+   **Period deltas are pace, and gains only.** The comparison is HP *per day*, because the current month is nearly always partial — 16 days measured against a full 31 reports the calendar, not the person (raw totals say −58% where the real change is −19%). And a month that went down renders nothing at all: no arrow, no grey, no muted styling. A shortfall is usually a holiday, an illness, or a fortnight where work won, and this app does not report those back at people. Months that improved carry a ▲ in the month-by-month list; months that didn't carry no mark.
 6. **Badges** — a grid of 95 medals grouped by rarity, with a progress bar on every badge and a detail screen giving the concrete steps to earn it. Shareable.
 7. **Settings** — daily goal, area, notifications toggle (non-functional in Phase 1), backup & sync (Google Drive, connect/back up/restore), rules/fair-play link, about.
 
@@ -469,6 +475,7 @@ Prize boards are **monthly and annual**, per zone. Daily/weekly boards remain ar
 
 - Streak state and tier progress should be visible on the Today screen — they're the reasons people open the app daily.
 - Never render a rest day as a failure state. Neutral, not red.
+- **The coach speaks once, or not at all.** One nudge on Today, dismissible, in-app only. Rest outranks every other suggestion — a long streak plus a heavy week gets "take a day", never "you're nearly there". Silence is the common, correct output; a coach that speaks every session is the nagging failure mode. Tone follows the weather line's precedent: information the person can act on, never exhortation.
 - Mock data should include a realistic spread: some users far ahead, the user themselves mid-pack. Designing against fake data where the user is #1 hides exactly the retention problem this design exists to solve.
 
 ## Activities and events
