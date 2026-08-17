@@ -202,9 +202,15 @@ export default function TodayScreen() {
 
       {/* Everything below is collapsed by default. */}
       <View style={{ gap: spacing.md, marginTop: spacing.md }}>
+        {/* These three are titled by the METRIC they show, not by the pillar.
+            They used to read "Heart Points — 4,500", where 4,500 was the step
+            count and the user's actual heart points were 37; the Leaderboard
+            uses the same words for the real figure (1,522). One label, two
+            meanings, two taps apart. The pillar is still carried by the icon
+            and the accent colour, which is enough. */}
         <Collapsible
           icon={POINTS.heart.icon}
-          title={POINTS.heart.name}
+          title="Steps"
           value={TODAY_STEPS.toLocaleString()}
           accent={POINTS.heart.color}
         >
@@ -229,8 +235,8 @@ export default function TodayScreen() {
 
         <Collapsible
           icon={POINTS.mind.icon}
-          title={POINTS.mind.name}
-          value={`${SLEEP.consistencyScore}`}
+          title="Bedtime"
+          value={`${SLEEP.consistencyScore}% steady`}
           accent={POINTS.mind.color}
         >
           <InteractiveChart
@@ -248,7 +254,7 @@ export default function TodayScreen() {
 
         <Collapsible
           icon={POINTS.soul.icon}
-          title={POINTS.soul.name}
+          title="Meals"
           value={`${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP}`}
           accent={POINTS.soul.color}
         >

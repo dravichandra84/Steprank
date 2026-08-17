@@ -19,6 +19,13 @@
  */
 
 import { dailyTargetFor, ageFromBirthYear } from '../src/data/ageTargets';
+// The mock data the UI renders, so the invariants below can check it agrees
+// with the engine. Importing it here is deliberate: this script is the only
+// automated check this repo has, and mockData drift is what it kept missing.
+import {
+  MY_HEALTH, MONTH_HP, YEAR_HP, LIFETIME_HP, MONTH_HISTORY,
+  TODAY_STEPS, MOVEMENT_TOTALS, ZONE_PEOPLE,
+} from '../src/data/mockData';
 import {
   DAILY_CAP_MULTIPLE,
   HEART_CAP,
@@ -277,6 +284,40 @@ function checkInvariants(): { pass: boolean; lines: string[] } {
   const bound = 31 * t.dailyCap * 2 + MONTHLY_BONUS_CEILING;
   ok('month <= cap x days x 2 + ceiling', maxMonth.total <= bound,
      `${fmt(maxMonth.total)} <= ${fmt(bound)}`);
+
+  // 7. The mock data the UI actually renders must agree with itself.
+  //
+  //    These are not scoring properties — they are anti-drift checks on
+  //    mockData.ts, and they are here because the alternative is finding out
+  //    on a device. Every one of them was FAILING before the values were
+  //    derived: the Leaderboard header showed 660 HP for the month while
+  //    Today's footer showed 2,164, and Profile claimed more lifetime HP than
+  //    the user could have earned since joining. Same app, same screen-swipe
+  //    apart, different numbers.
+  ok('UI: month pillars sum to the month total',
+     MY_HEALTH.heart + MY_HEALTH.soul + MY_HEALTH.mind === MY_HEALTH.total,
+     `${MY_HEALTH.heart}+${MY_HEALTH.soul}+${MY_HEALTH.mind} = ${MY_HEALTH.total}`);
+  ok('UI: leaderboard HP === Today month HP',
+     MY_HEALTH.total === MONTH_HP, `${fmt(MY_HEALTH.total)} vs ${fmt(MONTH_HP)}`);
+  ok('UI: year === sum of month history',
+     YEAR_HP === MONTH_HISTORY.reduce((s, m) => s + m.hp, 0), `${fmt(YEAR_HP)} HP`);
+  ok('UI: lifetime >= year', LIFETIME_HP >= YEAR_HP,
+     `${fmt(LIFETIME_HP)} >= ${fmt(YEAR_HP)}`);
+  ok('UI: today ring === hourly breakdown',
+     TODAY_STEPS === MOVEMENT_TOTALS.total, `${fmt(TODAY_STEPS)} steps`);
+
+  // 8. The user must sit MID-PACK on their own board.
+  //
+  //    docs/SPEC.md: mock data where the user is #1 hides the retention
+  //    problem the gamification design exists to solve — percentile framing and
+  //    the improvement board are untestable from the top of the ladder. This
+  //    check exists because deriving the month total silently promoted the user
+  //    to #1, and nothing caught it until it was on a screen.
+  const board = ZONE_PEOPLE.south;
+  const myRank = board.findIndex((p) => p.isSelf) + 1;
+  const pct = myRank / board.length;
+  ok('UI: user is mid-pack, not #1', myRank > 1 && pct > 0.2 && pct < 0.8,
+     `rank ${myRank}/${board.length} (${Math.round(pct * 100)}th percentile)`);
 
   return { pass, lines };
 }

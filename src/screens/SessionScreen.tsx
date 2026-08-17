@@ -8,7 +8,6 @@ import { radii, spacing, typography, words } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  CO_WORKOUT_BONUS_PCT,
   CO_WORKOUT_MAX_BUDDIES,
   CO_WORKOUT_MAX_DISTANCE_M,
   FRIENDS,
@@ -260,7 +259,7 @@ export default function SessionScreen() {
           </View>
           {buddies.length > 0 && (
             <Text style={styles.buddyBonus}>
-              +{CO_WORKOUT_BONUS_PCT}% if you finish within {CO_WORKOUT_MAX_DISTANCE_M}m of each
+              Counts as a joint session if you finish within {CO_WORKOUT_MAX_DISTANCE_M}m of each
               other
             </Text>
           )}

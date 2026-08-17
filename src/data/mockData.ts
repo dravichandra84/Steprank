@@ -98,12 +98,6 @@ export function vo2Band(v: number): { label: string; color: string } {
   return { label: 'Below average', color: '#FF6B6B' };
 }
 
-// --- Today ---
-export const TODAY_STEPS = 5460;
-export const TODAY_HOURLY_STEPS = [
-  120, 340, 900, 1450, 2100, 2600, 3100, 3550, 4000, 4400, 4820, 5100, 5460,
-];
-
 // --- Streak ---
 const last7Days: StreakInfo['last7Days'] = [
   { date: 'Mon', hitGoal: true, isRestDay: false },
@@ -184,17 +178,14 @@ export const MOVEMENT_TOTALS = (() => {
 })();
 
 /**
- * Incidental (non-workout) movement earns points at a reduced rate with a daily
- * cap. Rationale in PRODUCT-NOTES.md: passive data has weak provenance, so it
- * must not be able to outweigh verified sessions on a prize board.
+ * Today's step count. Derived from the hourly movement, never typed separately.
+ *
+ * This used to be a literal 5,460 sitting next to a `MOVEMENT_TOTALS.total` of
+ * 5,700 computed from the same notional day, so the ring on Today and the
+ * hour-by-hour breakdown below it disagreed by 240 steps about the same
+ * morning. There is one step source per day, and this is it.
  */
-export const INCIDENTAL_POINTS_RATE = 0.25;
-export const INCIDENTAL_POINTS_DAILY_CAP = 30;
-
-export const incidentalPointsToday = Math.min(
-  INCIDENTAL_POINTS_DAILY_CAP,
-  Math.round((MOVEMENT_TOTALS.activeMinutes - MOVEMENT_TOTALS.session / 95) * INCIDENTAL_POINTS_RATE)
-);
+export const TODAY_STEPS = MOVEMENT_TOTALS.total;
 
 /**
  * Sync model.
@@ -386,12 +377,10 @@ export function hp(heart: number, soul: number, mind: number): HealthBreakdown {
   return health(heart, soul, mind);
 }
 
-export const MY_HEALTH = health(462, 66, 132);
-/** Legacy alias. */
-/** @deprecated Use MY_HEALTH. */
-export const MY_HP = MY_HEALTH;
-/** @deprecated Use MY_HEALTH. */
-export const MY_VIGOR = MY_HEALTH;
+// MY_HEALTH is defined further down, with the month history it is derived from.
+// It cannot live here: it is computed from the engine's month output, so it has
+// to follow it. That ordering is the point — the breakdown is a VIEW of the
+// month, not a parallel set of numbers that happens to sit near the top.
 
 export interface RankedPerson {
   id: string;
@@ -447,16 +436,222 @@ export const MY_AGE_BAND: AgeBand = CURRENT_USER.birthYear
   ? ageBandFor(ageFromBirthYear(CURRENT_USER.birthYear))
   : 'adult';
 
-/** Everyone in a zone, ranked. The user sits mid-pack in South. */
+// ══════════════════════ THE USER'S OWN SCORE ══════════════════════
+//
+// Everything below is DERIVED from data/scoring.ts. It sits this high in the
+// file because the leaderboard, the tier bar and the profile all read it, and
+// a computed value must be declared before the things that consume it.
+// Nothing in this section is hand-typed — that is the entire point of it.
+
+// --- Daily score ---
+/**
+ * The current user's ideal day.
+ *
+ * There used to be a `personalisedTarget()` here that raised an athlete's
+ * target to match their rolling training load. It existed solely to shield
+ * them from the overexertion decay curve. With scoring now linear, raising
+ * someone's target *lowers* their points per step — so the workaround became
+ * harmful to exactly the people it was written for, and went with the curve.
+ */
+export const MY_DAILY_TARGET = dailyTargetFor(
+  CURRENT_USER.birthYear ? ageFromBirthYear(CURRENT_USER.birthYear) : 30,
+  CURRENT_USER.heightCm,
+  CURRENT_USER.weightKg
+);
+
+/**
+ * Month-by-month history, GENERATED from the same engine the app scores with.
+ *
+ * These used to be eight hand-typed literals summing to 10,740 while YEAR_HP
+ * said 9,840 — a contradiction the comment above RANGE_STATS explicitly warned
+ * about while sitting directly on top of the data that had it. Generating them
+ * and deriving YEAR_HP from the sum makes that class of drift impossible.
+ *
+ * Shape: a user building a habit through the year — climbing months, a dip in
+ * April, and the current month partial because it is only the 16th.
+ */
+const MONTH_SHAPE: { label: string; activeDays: number; streak: number; steps: number }[] = [
+  { label: 'Jan', activeDays: 11, streak: 4, steps: 6200 },
+  { label: 'Feb', activeDays: 14, streak: 6, steps: 6800 },
+  { label: 'Mar', activeDays: 17, streak: 9, steps: 7400 },
+  { label: 'Apr', activeDays: 13, streak: 5, steps: 7000 },
+  { label: 'May', activeDays: 20, streak: 12, steps: 8200 },
+  { label: 'Jun', activeDays: 22, streak: 15, steps: 8600 },
+  { label: 'Jul', activeDays: 24, streak: 19, steps: 9100 },
+  { label: 'Aug', activeDays: 12, streak: 12, steps: 9000 }, // partial — 16 days in
+];
+
+const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
+
+/**
+ * Every month, scored through the real engine, with its pillar split kept.
+ *
+ * The pillar split is not decoration — the leaderboard renders the user's HP
+ * broken into Heart/Mind/Soul, and that breakdown used to be three hand-typed
+ * numbers (`health(462, 66, 132)` = 660) sitting beside a month total the
+ * engine derived as 2,164. Both were on screen at once: Today's footer said
+ * 2,164 and the Leaderboard header said 660, for the same month, in the same
+ * app. Deriving the split here is what stops that from recurring.
+ */
+const MONTHS = (() => {
+  let running = 0;
+  return MONTH_SHAPE.map((m, i) => {
+    const days = MONTH_LENGTHS[i];
+    const pillars = { heart: 0, soul: 0, mind: 0 };
+
+    const dailyTotals = Array.from({ length: days }, (_, d) => {
+      const active = d < m.activeDays;
+      const steps = active ? m.steps : Math.round(m.steps * 0.2);
+      const day = scoreDay({
+        steps,
+        target: MY_DAILY_TARGET,
+        sleepConsistency: 60 + i * 4,
+        mealsLogged: active ? 2 : 1,
+      });
+      // Attribute the day's pillars in the proportion they were EARNED, so a
+      // capped day doesn't credit pillars beyond what the cap actually paid.
+      const scale = day.raw > 0 ? day.total / day.raw : 0;
+      pillars.heart += day.heart * scale;
+      pillars.soul += day.soul * scale;
+      pillars.mind += day.mind * scale;
+      return day.total;
+    });
+
+    const month = scoreMonth({
+      dailyTotals,
+      activeDays: m.activeDays,
+      streakDays: m.streak,
+      // Modest, believable extras for a non-athlete.
+      activityBonusHp: i >= 4 ? 60 : 20,
+      clanBonusHp: i >= 5 ? 40 : 0,
+    });
+
+    const before = running;
+    running += month.total;
+
+    return {
+      entry: {
+        month: `2026-${String(i + 1).padStart(2, '0')}`,
+        label: m.label,
+        hp: month.total,
+        tier: tierFor(running).key,
+        reachedTier: tierFor(running).key !== tierFor(before).key,
+      } as MonthHistoryEntry,
+      score: month,
+      pillars,
+    };
+  });
+})();
+
+/** Newest first, the order the profile renders. */
+export const MONTH_HISTORY: MonthHistoryEntry[] = MONTHS.map((m) => m.entry).reverse();
+
+/** The year total IS the sum of the months. It cannot drift from them. */
+export const YEAR_HP_DERIVED = MONTH_HISTORY.reduce((s, m) => s + m.hp, 0);
+export const MONTH_HP_DERIVED = MONTH_HISTORY[0].hp;
+
+/**
+ * Lifetime Health Points.
+ *
+ * Equal to the year total, because `LIFETIME_STATS.memberSince` is 2026-01-14 —
+ * this user has only ever had one year. It was a hardcoded 34,820 against a
+ * derived year of 24,341, which claimed 10,479 points earned before the account
+ * existed. Profile's "all time" and "this year" rows sat two lines apart.
+ *
+ * When the ledger is wired up (it already hash-chains days) this becomes the
+ * ledger head and the two legitimately diverge, at which point the identity
+ * below stops holding and should be removed rather than patched.
+ */
+export const LIFETIME_HP = YEAR_HP_DERIVED;
+
+/**
+ * The current user's tier state.
+ *
+ * These lived in tiers.ts as hand-typed literals (`YEAR_HP = 9840`), which put
+ * mock state inside a pure logic module and — worse — meant the tier shown in
+ * the app was computed from a number nobody had checked against the scoring
+ * engine. They are now derived from the generated month history, so the tier
+ * bar, the profile chart and the leaderboard cannot disagree.
+ */
+export const YEAR_HP = YEAR_HP_DERIVED;
+export const MONTH_HP = MONTH_HP_DERIVED;
+export const MY_TIER = tierFor(YEAR_HP);
+export const MY_NEXT_TIER = nextTier(YEAR_HP);
+export const MY_TIER_PROGRESS = tierProgress(YEAR_HP);
+
+/**
+ * This month's Health Points, split into the three pillars.
+ *
+ * `total` is exactly MONTH_HP — that is the whole reason this is derived rather
+ * than typed. The parts are reconciled to the total as follows:
+ *
+ *  - The consistency multiplier scales the earned days as a whole, so it scales
+ *    every pillar by the same factor. Applying it proportionally is exact, not
+ *    an approximation.
+ *  - Activity and clan bonuses are credited to HEART. Both are paid for
+ *    physical work — logged activities and clan events — so attributing them to
+ *    movement is the honest read. They are NOT spread across Mind and Soul,
+ *    which would credit the user with sleep and meals they never logged.
+ *
+ * Any rounding drift is absorbed into Heart so the three parts always sum to
+ * the total the rest of the app displays.
+ */
+export const MY_HEALTH: HealthBreakdown = (() => {
+  const current = MONTHS[MONTHS.length - 1];
+  const { multiplier, activityBonusHp, badgeBonusHp, clanBonusHp, total } = current.score;
+
+  const mind = Math.round(current.pillars.mind * multiplier);
+  const soul = Math.round(current.pillars.soul * multiplier);
+  // Heart takes the remainder, which is its own multiplied share plus every
+  // bonus, and absorbs rounding so the parts reconcile to the total exactly.
+  const heart = total - mind - soul;
+
+  // Guard the invariant the whole exercise exists to protect. If bonuses ever
+  // grow large enough to make this untrue, the split needs rethinking, not a
+  // silent wrong number on the leaderboard.
+  // `__DEV__` is injected by the React Native bundler and does not exist under
+  // plain Node, where scripts/ imports this module — reference it defensively
+  // or the guard becomes a crash in the one place it was meant to help.
+  if (typeof __DEV__ !== 'undefined' && __DEV__ && heart < 0) {
+    console.warn(
+      `[mockData] MY_HEALTH heart went negative (${heart}). Bonuses ` +
+        `(${activityBonusHp + badgeBonusHp + clanBonusHp}) exceed the movement share.`
+    );
+  }
+
+  return health(heart, soul, mind);
+})();
+
+/**
+ * The peer field, spread AROUND the user rather than on a fixed scale.
+ *
+ * These bounds are multiples of the user's own monthly HP, not literals, and
+ * that is load-bearing. They used to be a hardcoded 280-1,180 band, tuned when
+ * the user's score was a hand-typed 660. The moment the month total became
+ * engine-derived and rose to 2,164, the user vaulted to **#1 of 13** — top of
+ * a board they should sit in the middle of.
+ *
+ * docs/SPEC.md calls this out explicitly: designing against mock data where the
+ * user is #1 hides the retention problem the whole gamification design exists
+ * to solve. You cannot evaluate percentile framing, the improvement board, or
+ * "top N%" copy from the top of the ladder, because none of it is doing any
+ * work there. Anchoring to MY_HEALTH keeps the user mid-pack no matter what the
+ * engine produces, and `npm run simulate` asserts it.
+ */
+const PEER_TOP = 1.65; // best in the zone, as a multiple of the user's month
+const PEER_BOTTOM = 0.3; // quietest in the zone
+
 export const ZONE_PEOPLE: Record<Zone, RankedPerson[]> = ZONES.reduce((acc, z) => {
   const count = z === 'south' ? 48 : 36;
+  const top = MY_HEALTH.total * PEER_TOP;
+  const spread = MY_HEALTH.total * (PEER_TOP - PEER_BOTTOM);
   const list: RankedPerson[] = [];
   for (let i = 0; i < count; i++) {
-    const total = Math.round(1180 - (i / count) * 900 + (rand() - 0.5) * 90);
+    const total = Math.round(top - (i / count) * spread + (rand() - 0.5) * MY_HEALTH.total * 0.08);
     list.push(person(i, z, total));
   }
   if (z === 'south') {
-    list.push({ ...person(99, 'south', MY_HP.total, true, MY_AGE_BAND), hp: MY_HP });
+    list.push({ ...person(99, 'south', MY_HEALTH.total, true, MY_AGE_BAND), hp: MY_HEALTH });
   }
   list.sort((a, b) => b.hp.total - a.hp.total);
   acc[z] = list;
@@ -726,14 +921,10 @@ export function fmtSleep(minutes: number) {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
-/**
- * Sleep points reward *consistency*, never duration, and can never be negative.
- * A bad night must not cost anything — see PRODUCT-NOTES.md on orthosomnia.
- */
-export const SLEEP_CONSISTENCY_POINTS_MAX = 15;
-export const sleepPointsToday = Math.round(
-  (SLEEP.consistencyScore / 100) * SLEEP_CONSISTENCY_POINTS_MAX
-);
+// Sleep scores through the Mind pillar in scoring.ts (`mindPointsFromSleep`,
+// 0-20 on consistency). A second 0-15 sleep scale used to live here and was
+// added to nothing — the number the user saw came from the engine, so this one
+// only ever served to make the source of truth ambiguous.
 
 // --- Co-workout buddies ---
 /**
@@ -750,11 +941,18 @@ export const FRIENDS: Friend[] = [
   { id: 'f5', name: 'SunSalute', avatar: '🧘', areaName: 'Koramangala', status: 'suggested', streak: 12, sessionsTogether: 0 },
 ];
 
-/** Co-workout bonus: a flat multiplier, capped so groups can't farm it. */
-export const CO_WORKOUT_BONUS_PCT = 20;
+/**
+ * Co-workout limits.
+ *
+ * There is deliberately no bonus PERCENTAGE here any more. A `+20%` was
+ * declared, shown to the user on the session screen, and applied by nothing —
+ * the engine has no co-workout term, so the app was promising points it does
+ * not pay. Group training earns through the clan event path (`clanBonusHp`),
+ * which is a real term in scoreMonth. These two constants survive because they
+ * are genuine UI limits, not scoring.
+ */
 export const CO_WORKOUT_MAX_BUDDIES = 3;
-/** Both sessions must overlap this long and stay within this distance. */
-export const CO_WORKOUT_MIN_OVERLAP_MIN = 10;
+/** Proximity a session must hold for the pairing to be verifiable at all. */
 export const CO_WORKOUT_MAX_DISTANCE_M = 150;
 
 export const RECENT_CO_WORKOUT: CoWorkoutCheck = {
@@ -766,24 +964,10 @@ export const RECENT_CO_WORKOUT: CoWorkoutCheck = {
 };
 
 // --- Consistency multiplier ---
-/**
- * Consistency is the single biggest lever in the scoring model — a bigger swing
- * than any session, meal, or live bonus. Showing up on 24 of 30 days should beat
- * three heroic weekends, because that's the behaviour the product exists to build.
- *
- * Applied to the monthly total, so it compounds across everything else.
- */
-export const CONSISTENCY_TIERS = [
-  { minDays: 28, multiplier: 2.0, label: 'Unbroken', emoji: '💎' },
-  { minDays: 21, multiplier: 1.7, label: 'Locked in', emoji: '🔥' },
-  { minDays: 14, multiplier: 1.4, label: 'Building', emoji: '📈' },
-  { minDays: 7, multiplier: 1.2, label: 'Started', emoji: '🌱' },
-  { minDays: 0, multiplier: 1.0, label: 'Warming up', emoji: '👋' },
-];
-
-export function consistencyTier(activeDays: number) {
-  return CONSISTENCY_TIERS.find((t) => activeDays >= t.minDays)!;
-}
+// The multiplier lives in data/multiplier.ts and is applied by scoreMonth. A
+// second five-tier table (1.0x-2.0x on active days alone) used to sit here,
+// disagreeing with it: the real multiplier weights streak above active days on
+// purpose, and this one ignored streak entirely. Nothing read it.
 
 export const ACTIVE_DAYS_THIS_MONTH = 19;
 
@@ -1065,21 +1249,6 @@ export const SLEEP_CHART = {
   }),
 };
 
-// --- Daily score ---
-/**
- * The current user's ideal day.
- *
- * There used to be a `personalisedTarget()` here that raised an athlete's
- * target to match their rolling training load. It existed solely to shield
- * them from the overexertion decay curve. With scoring now linear, raising
- * someone's target *lowers* their points per step — so the workaround became
- * harmful to exactly the people it was written for, and went with the curve.
- */
-export const MY_DAILY_TARGET = dailyTargetFor(
-  CURRENT_USER.birthYear ? ageFromBirthYear(CURRENT_USER.birthYear) : 30,
-  CURRENT_USER.heightCm,
-  CURRENT_USER.weightKg
-);
 
 /**
  * Pillar weights and point budgets now live in data/scoring.ts — the single
@@ -1087,8 +1256,10 @@ export const MY_DAILY_TARGET = dailyTargetFor(
  * and points.ts, three copies of 70/20/10 free to drift apart.
  */
 
-/** Live-streamed sessions earn a bonus — community-scope only. */
-export const LIVE_BONUS_PCT = 15;
+// A `LIVE_BONUS_PCT = 15` for live-streamed sessions used to sit here. It was
+// never applied, and reinstating it would need an anti-cheat answer first: a
+// stream is not a verified signal, so it would be the one term in the economy
+// that pays for something no watch can corroborate.
 
 export interface PillarScore {
   key: Pillar;
@@ -1191,14 +1362,8 @@ export const LIFETIME_STATS = {
   memberSince: '2026-01-14',
 };
 
-/**
- * Lifetime Health Points, straight off the ledger's head entry.
- *
- * Declared here rather than further down because RANGE_STATS below reads it at
- * module-evaluation time — a `const` used before its declaration is a temporal
- * dead zone crash on import, and TypeScript won't flag it across this distance.
- */
-export const LIFETIME_HP = 34_820;
+// LIFETIME_HP is defined with the month history, below, for the same reason
+// MY_HEALTH is: it is a sum of scored months, not an independent figure.
 
 // ══════════════════════ PERSONAL RECORDS ══════════════════════
 
@@ -1277,86 +1442,6 @@ export interface RangeStats {
   deltaPct: number | null;
 }
 
-/**
- * Month-by-month history, GENERATED from the same engine the app scores with.
- *
- * These used to be eight hand-typed literals summing to 10,740 while YEAR_HP
- * said 9,840 — a contradiction the comment above RANGE_STATS explicitly warned
- * about while sitting directly on top of the data that had it. Generating them
- * and deriving YEAR_HP from the sum makes that class of drift impossible.
- *
- * Shape: a user building a habit through the year — climbing months, a dip in
- * April, and the current month partial because it is only the 16th.
- */
-const MONTH_SHAPE: { label: string; activeDays: number; streak: number; steps: number }[] = [
-  { label: 'Jan', activeDays: 11, streak: 4, steps: 6200 },
-  { label: 'Feb', activeDays: 14, streak: 6, steps: 6800 },
-  { label: 'Mar', activeDays: 17, streak: 9, steps: 7400 },
-  { label: 'Apr', activeDays: 13, streak: 5, steps: 7000 },
-  { label: 'May', activeDays: 20, streak: 12, steps: 8200 },
-  { label: 'Jun', activeDays: 22, streak: 15, steps: 8600 },
-  { label: 'Jul', activeDays: 24, streak: 19, steps: 9100 },
-  { label: 'Aug', activeDays: 12, streak: 12, steps: 9000 }, // partial — 16 days in
-];
-
-const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
-
-export const MONTH_HISTORY: MonthHistoryEntry[] = (() => {
-  let running = 0;
-  const rows = MONTH_SHAPE.map((m, i) => {
-    const days = MONTH_LENGTHS[i];
-    const dailyTotals = Array.from({ length: days }, (_, d) => {
-      const active = d < m.activeDays;
-      const steps = active ? m.steps : Math.round(m.steps * 0.2);
-      return scoreDay({
-        steps,
-        target: MY_DAILY_TARGET,
-        sleepConsistency: 60 + i * 4,
-        mealsLogged: active ? 2 : 1,
-      }).total;
-    });
-
-    const month = scoreMonth({
-      dailyTotals,
-      activeDays: m.activeDays,
-      streakDays: m.streak,
-      // Modest, believable extras for a non-athlete.
-      activityBonusHp: i >= 4 ? 60 : 20,
-      clanBonusHp: i >= 5 ? 40 : 0,
-    });
-
-    const before = running;
-    running += month.total;
-    return {
-      month: `2026-${String(i + 1).padStart(2, '0')}`,
-      label: m.label,
-      hp: month.total,
-      tier: tierFor(running).key,
-      reachedTier: tierFor(running).key !== tierFor(before).key,
-    } as MonthHistoryEntry;
-  });
-  // Newest first, the order the profile renders.
-  return rows.reverse();
-})();
-
-/** The year total IS the sum of the months. It cannot drift from them. */
-export const YEAR_HP_DERIVED = MONTH_HISTORY.reduce((s, m) => s + m.hp, 0);
-export const MONTH_HP_DERIVED = MONTH_HISTORY[0].hp;
-
-/**
- * The current user's tier state.
- *
- * These lived in tiers.ts as hand-typed literals (`YEAR_HP = 9840`), which put
- * mock state inside a pure logic module and — worse — meant the tier shown in
- * the app was computed from a number nobody had checked against the scoring
- * engine. They are now derived from the generated month history, so the tier
- * bar, the profile chart and the leaderboard cannot disagree.
- */
-export const YEAR_HP = YEAR_HP_DERIVED;
-export const MONTH_HP = MONTH_HP_DERIVED;
-export const MY_TIER = tierFor(YEAR_HP);
-export const MY_NEXT_TIER = nextTier(YEAR_HP);
-export const MY_TIER_PROGRESS = tierProgress(YEAR_HP);
 
 /**
  * HP figures here are NOT independent numbers — they're the same quantities the
