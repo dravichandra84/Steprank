@@ -32,12 +32,35 @@ import { secureGet, secureSet } from './secureStorage';
 
 const LEDGER_KEY = 'steprank.ledger.v1';
 /** Bumped if the entry shape ever changes, so old chains stay interpretable. */
-const LEDGER_VERSION = 1;
+/**
+ * 2 added per-activity timestamps. v1 entries stay valid and simply have no
+ * `activities` — the payload appends rather than reorders, so their hashes
+ * still verify.
+ */
+const LEDGER_VERSION = 2;
 const GENESIS_HASH = '0'.repeat(64);
+
+/** One scoring event inside a day, as it is sealed into the chain. */
+export interface LedgerActivity {
+  /** ISO local timestamp. */
+  at: string;
+  kind: string;
+  pillar: 'heart' | 'soul' | 'mind';
+  points: number;
+}
 
 export interface LedgerEntry {
   /** YYYY-MM-DD. One entry per day, ever. */
   date: string;
+  /**
+   * The pillars AS SCORED — already scaled by the daily cap where it bit.
+   *
+   * Not the raw figures. `scoreDay` returns `total = min(dailyCap, raw)`, so
+   * passing raw pillars here would record a capped day ABOVE what it actually
+   * earned, and `verifyLedger` would happily pass because it recomputes the
+   * same wrong sum. The cap is an anti-fraud control, so a ledger that ignores
+   * it is worse than no ledger. `sealDay` does the scaling.
+   */
   heart: number;
   soul: number;
   mind: number;
@@ -45,6 +68,8 @@ export interface LedgerEntry {
   total: number;
   /** Running lifetime total including this day. */
   cumulative: number;
+  /** Each activity that earned points, in the order it happened. */
+  activities: LedgerActivity[];
   /** ISO timestamp the entry was sealed. */
   sealedAt: string;
   /** SHA-256 of the previous entry's hash. Chains the history together. */
@@ -70,6 +95,9 @@ function payload(e: Omit<LedgerEntry, 'hash'>): string {
     e.cumulative,
     e.sealedAt,
     e.prevHash,
+    // Appended, never inserted — see the note above. A v1 entry has no
+    // activities and hashes to the same string it always did.
+    (e.activities ?? []).map((a) => `${a.at}:${a.kind}:${a.pillar}:${a.points}`).join(','),
   ].join('|');
 }
 
@@ -102,7 +130,8 @@ async function saveLedger(ledger: Ledger): Promise<void> {
  */
 export async function appendDay(
   date: string,
-  points: { heart: number; soul: number; mind: number }
+  points: { heart: number; soul: number; mind: number },
+  activities: LedgerActivity[] = []
 ): Promise<{ entry: LedgerEntry; alreadySealed: boolean }> {
   const ledger = await loadLedger();
 
@@ -118,6 +147,7 @@ export async function appendDay(
     soul: points.soul,
     mind: points.mind,
     total,
+    activities,
     cumulative: (last?.cumulative ?? 0) + total,
     sealedAt: new Date().toISOString(),
     prevHash: last?.hash ?? GENESIS_HASH,
@@ -255,4 +285,36 @@ export async function restoreLedger(incoming: Ledger): Promise<VerifyResult> {
 
   await saveLedger(incoming);
   return check;
+}
+
+/**
+ * Seals a scored day, applying the daily cap correctly.
+ *
+ * ── THE BUG THIS EXISTS TO PREVENT ────────────────────────────────────────
+ * `appendDay` computes `total = heart + soul + mind`, but `scoreDay` returns
+ * `total = min(dailyCap, raw)`. Handing it the raw pillars therefore records a
+ * capped day ABOVE what it actually scored — and `verifyLedger` passes,
+ * because its first check recomputes the very same sum. The daily cap is
+ * documented as an anti-fraud control as much as a health one, so a ledger
+ * that quietly ignores it defeats the point of having one.
+ *
+ * The fix is the same one `mockData` already uses for the month's pillar
+ * split: scale each pillar by `total / raw`, so the parts still add to the
+ * whole and `total === heart + soul + mind` remains an invariant the verifier
+ * can rely on.
+ */
+export async function sealDay(
+  date: string,
+  score: { heart: number; soul: number; mind: number; raw: number; total: number },
+  activities: LedgerActivity[] = []
+): Promise<{ entry: LedgerEntry; alreadySealed: boolean }> {
+  const scale = score.raw > 0 ? score.total / score.raw : 0;
+
+  const mind = Math.round(score.mind * scale);
+  const soul = Math.round(score.soul * scale);
+  // Heart absorbs the rounding so the three parts sum to the scored total
+  // exactly, rather than landing a point either side of it.
+  const heart = score.total - mind - soul;
+
+  return appendDay(date, { heart, soul, mind }, activities);
 }

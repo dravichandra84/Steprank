@@ -13,14 +13,17 @@ import {
   FRIENDS,
   MEALS,
   MEAL_DAILY_CAP,
+  MEAL_POINTS,
   MEAL_RULES,
   MEAL_TOTALS,
+  MOCK_TODAY,
   SESSIONS,
   SESSION_TOTALS,
   VITALS,
-  vo2Band,
 } from '../data/mockData';
-import { DistanceCheck, SessionType, WorkoutSession } from '../types';
+import { DistanceCheck, FitnessVitals, SessionType, WorkoutSession } from '../types';
+import { DayActivity, DayEntry, recentDays } from '../data/dayLog';
+import { POINTS } from '../data/points';
 import { ACTIVITIES, ACTIVITY_ORDER, ActivityKind, allowanceFor } from '../data/activities';
 import { MY_AGE_BAND } from '../data/mockData';
 
@@ -94,7 +97,9 @@ export default function SessionScreen() {
   const stop = () => setActive(false);
 
   const livePoints = Math.round(elapsed / 60) * (heartRate > 120 ? 2 : 1);
-  const band = VITALS.vo2Max ? vo2Band(VITALS.vo2Max) : null;
+  const todayMeals = MEALS.filter((m) => m.loggedAt.startsWith(MOCK_TODAY));
+  const mealsLeft = Math.max(0, MEAL_DAILY_CAP - MEAL_TOTALS.todayCount);
+  const days = recentDays(14);
 
   // Mock pace by activity; Phase 2 derives this from real GPS samples.
   const kmPerHour = type === 'run' ? 9.5 : type === 'cycle' ? 19 : 4.8;
@@ -300,16 +305,28 @@ export default function SessionScreen() {
           value={`${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP}`}
           accent={c.fuel}
         >
+          {/* A tile, not a pill. This was a small button that — because the
+              cap is 2 and the fixtures log 2 — rendered permanently greyed
+              out with no explanation. It states the allowance, and when it is
+              spent it says so rather than just going dim. */}
           <TouchableOpacity
-            style={[styles.mealBtn, MEAL_TOTALS.todayCount >= MEAL_DAILY_CAP && styles.mealBtnDisabled]}
+            style={[styles.mealTile, mealsLeft === 0 && styles.mealTileDone]}
             activeOpacity={0.85}
-            disabled={MEAL_TOTALS.todayCount >= MEAL_DAILY_CAP}
+            disabled={mealsLeft === 0}
           >
-            <Text style={styles.mealBtnText}>📷 Snap a meal</Text>
+            <Text style={styles.mealTileIcon}>{mealsLeft > 0 ? '📷' : '✓'}</Text>
+            <Text style={[styles.mealTileLabel, mealsLeft === 0 && { color: c.textDim }]}>
+              {mealsLeft > 0 ? 'Snap a meal' : 'Both meals logged'}
+            </Text>
+            <Text style={styles.mealTileSub}>
+              {mealsLeft > 0
+                ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · +${MEAL_POINTS} each`
+                : `Back to ${MEAL_DAILY_CAP} tomorrow`}
+            </Text>
           </TouchableOpacity>
 
           <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-            {MEALS.map((m) => (
+            {todayMeals.map((m) => (
               <MealCard key={m.id} meal={m} />
             ))}
           </View>
@@ -324,99 +341,26 @@ export default function SessionScreen() {
           </Reveal>
         </Collapsible>
 
-        <Collapsible
-          icon="🫀"
-          eyebrow="FITNESS"
-          title="Cardio & vitals"
-          value={VITALS.vo2Max?.toFixed(1) ?? '—'}
-          accent={c.electric}
-        >
-          <View style={styles.vitalsRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.vitalLabel}>VO₂ max</Text>
-              <View style={styles.vitalValueRow}>
-                <Text style={styles.vitalValue}>{VITALS.vo2Max?.toFixed(1) ?? '—'}</Text>
-                {band && <Pill label={band.label} color={band.color} />}
-              </View>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.vitalLabel}>Resting HR</Text>
-              <Text style={styles.vitalValue}>{VITALS.restingHeartRate ?? '—'} bpm</Text>
-            </View>
-          </View>
-          <Text style={styles.vitalSource}>
-            Read from {VITALS.source} · updated {VITALS.vo2MaxUpdatedAt}. Not self-reported, and
-            not used for ranking.
-          </Text>
-        </Collapsible>
 
         {/* "How points work" moved to Settings → About. This screen is where
             you start a workout; policy copy sitting between your meals and
             your history was the wrong place to read it. */}
 
-        <Collapsible
-          icon="📋"
-          eyebrow="HISTORY"
-          title="Recent sessions"
-          value={`${SESSIONS.length}`}
-          accent={c.sweat}
-          defaultOpen
-        >
-          <View style={{ gap: spacing.sm }}>
-            {SESSIONS.map((s) => (
-              <SessionRow key={s.id} session={s} cardWidth={cardWidth - spacing.lg * 2} />
-            ))}
-          </View>
-        </Collapsible>
+        {/* ── HISTORY ───────────────────────────────────────────────────
+            One collapsible per date rather than a flat list of workouts.
+            Workouts were the only thing here, which made the screen say a
+            day was a workout — but a day is also what you ate, when you
+            slept, and the walking you did without pressing start. Every row
+            carries its own time and points and is tinted by pillar. */}
+        <DayHistory days={days} vitals={VITALS} cardWidth={cardWidth} />
       </View>
     </ScreenContainer>
   );
 }
 
-function SessionRow({ session, cardWidth }: { session: WorkoutSession; cardWidth: number }) {
-  const c = useTheme();
-  const styles = useStyles();
-  const meta = TYPE_META[session.type];
-  const check = session.distanceCheck;
+// SessionRow is gone: a workout is a row in the day history now, and its
+// route and distance check moved into ActivityRow with it.
 
-  return (
-    <Card>
-      <View style={styles.sessionRow}>
-        <Text style={styles.sessionIcon}>{meta.icon}</Text>
-        <View style={{ flex: 1, marginLeft: spacing.md }}>
-          <View style={styles.sessionTitleRow}>
-            <Text style={styles.sessionTitle}>{meta.label}</Text>
-            {session.status === 'verified' && <Pill label="✓ VERIFIED" color={c.primary} />}
-          </View>
-          <Text style={styles.sessionMeta}>{fmtDate(session.startedAt)}</Text>
-          <Text style={styles.sessionStats}>
-            {fmtDuration(session.durationSec)} · {session.distanceKm} km
-            {session.avgHeartRate ? ` · ${session.avgHeartRate} bpm avg` : ''}
-          </Text>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={styles.sessionPoints}>{session.points}</Text>
-          <Text style={styles.sessionPointsLabel}>pts</Text>
-        </View>
-      </View>
-
-      <View style={{ marginTop: spacing.md }}>
-        {session.route ? (
-          <RoutePreview route={session.route} width={cardWidth} />
-        ) : (
-          <NoRoutePlaceholder width={cardWidth} />
-        )}
-      </View>
-
-      {check && <DistanceCheckRow check={check} type={session.type} />}
-    </Card>
-  );
-}
-
-/**
- * Side-by-side of the two independent distance measurements. This is the part
- * that makes a session hard to fake: steps and GPS have to tell the same story.
- */
 function DistanceCheckRow({ check, type }: { check: DistanceCheck; type: SessionType }) {
   const c = useTheme();
   const styles = useStyles();
@@ -447,6 +391,138 @@ function DistanceCheckRow({ check, type }: { check: DistanceCheck; type: Session
       </View>
     </View>
   );
+}
+
+/**
+ * The day history — one collapsible per date, newest first.
+ *
+ * Today opens by default and the rest stay shut: the point of the collapse is
+ * that a fortnight of history is available without a fortnight of scrolling.
+ * Each header carries that day's HP, so the list is useful closed.
+ */
+function DayHistory({
+  days,
+  vitals,
+  cardWidth,
+}: {
+  days: DayEntry[];
+  vitals: FitnessVitals;
+  cardWidth: number;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+
+  return (
+    <View style={{ gap: spacing.md }}>
+      {days.map((d, i) => (
+        <Collapsible
+          key={d.date}
+          icon={i === 0 ? '📅' : '🗓️'}
+          eyebrow={i === 0 ? 'TODAY' : dayLabel(d.date)}
+          title={fmtDay(d.date)}
+          value={`${d.total} HP`}
+          accent={c.health}
+          defaultOpen={i === 0}
+        >
+          <View style={{ gap: spacing.sm }}>
+            {d.activities.length === 0 && (
+              <Text style={styles.emptyDay}>Nothing recorded. A rest day counts as one.</Text>
+            )}
+            {d.activities.map((a) => (
+              <ActivityRow key={a.id} activity={a} cardWidth={cardWidth} />
+            ))}
+          </View>
+
+          {/* The daily cap is explained where it bit, not hidden. */}
+          {d.capped && (
+            <Text style={styles.cappedNote}>
+              Trimmed to the daily cap. Going further is good for you — it just stops paying, so
+              one huge day can't outweigh a month of showing up.
+            </Text>
+          )}
+
+          {/* Vitals sit with the workouts rather than as a section of their
+              own: VO₂ max moves over weeks, so it is context for a history
+              rather than a peer of it. */}
+          {i === 0 && (
+            <Text style={styles.vitalsFooter}>
+              🫀 VO₂ max {vitals.vo2Max?.toFixed(1) ?? '—'} · resting {vitals.restingHeartRate ?? '—'} bpm
+              {'\n'}Read from {vitals.source} on {vitals.vo2MaxUpdatedAt}. Never self-reported, never ranked on.
+            </Text>
+          )}
+        </Collapsible>
+      ))}
+    </View>
+  );
+}
+
+const KIND_ICON: Record<DayActivity['kind'], string> = {
+  workout: '🏃',
+  steps: '👟',
+  meal: '🍽️',
+  sleep: '🌙',
+  nap: '😴',
+};
+
+function ActivityRow({ activity, cardWidth }: { activity: DayActivity; cardWidth: number }) {
+  const c = useTheme();
+  const styles = useStyles();
+  const colour = POINTS[activity.pillar].color;
+
+  // A workout row keeps the route map and the distance check that used to
+  // live on the old session card. Those ARE the verification — dropping them
+  // would leave a "✓" with nothing behind it — so they moved into the row
+  // rather than being lost with the section.
+  const session =
+    activity.kind === 'workout' ? SESSIONS.find((w) => w.id === activity.id) : undefined;
+
+  return (
+    <View>
+    <View style={styles.actRow}>
+      <Text style={styles.actTime}>{activity.at.slice(11, 16)}</Text>
+      <View style={[styles.actDot, { backgroundColor: colour }]} />
+      <Text style={styles.actIcon}>{KIND_ICON[activity.kind]}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.actLabel} numberOfLines={1}>
+          {activity.label}
+          {activity.verified && <Text style={{ color: c.primary }}> ✓</Text>}
+        </Text>
+        {activity.detail ? (
+          <Text style={styles.actDetail} numberOfLines={1}>
+            {activity.detail}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={[styles.actPoints, { color: activity.points > 0 ? colour : c.textFaint }]}>
+        {activity.points > 0 ? `+${activity.points}` : '—'}
+      </Text>
+    </View>
+
+    {session && (
+      <View style={styles.actSession}>
+        {session.route ? (
+          <RoutePreview route={session.route} width={cardWidth - spacing.xl} height={92} />
+        ) : (
+          <NoRoutePlaceholder width={cardWidth - spacing.xl} height={92} />
+        )}
+        {session.distanceCheck && <DistanceCheckRow check={session.distanceCheck} type={session.type} />}
+      </View>
+    )}
+    </View>
+  );
+}
+
+function fmtDay(date: string): string {
+  return new Date(date + 'T12:00:00').toLocaleDateString(undefined, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  });
+}
+
+function dayLabel(date: string): string {
+  const days = Math.round((Date.parse(MOCK_TODAY) - Date.parse(date)) / 86400000);
+  return days === 1 ? 'YESTERDAY' : `${days} DAYS AGO`;
 }
 
 const makeStyles = (colors: Palette) =>
@@ -513,11 +589,6 @@ const makeStyles = (colors: Palette) =>
   stopBtnText: { ...typography.h3, color: colors.bg },
   liveHint: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md, textAlign: 'center' },
 
-  vitalsRow: { flexDirection: 'row', gap: spacing.lg },
-  vitalLabel: { ...typography.tiny, color: colors.textDim, textTransform: 'uppercase', letterSpacing: 0.6 },
-  vitalValueRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 4 },
-  vitalValue: { ...typography.h2, color: colors.text, marginTop: 4 },
-  vitalSource: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md },
 
   ruleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
   ruleDot: { color: colors.primary, ...typography.body },
@@ -543,17 +614,40 @@ const makeStyles = (colors: Palette) =>
   buddyNameOn: { color: colors.primary },
   buddyBonus: { ...typography.caption, color: colors.primary, marginTop: spacing.sm },
 
-  mealHeaderRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
-  mealHeadline: { ...typography.bodyBold, color: colors.text },
-  mealSub: { ...typography.caption, color: colors.textDim, marginTop: 2 },
-  mealBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radii.pill,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
+  mealTile: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.lg,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.primary + '77',
+    backgroundColor: colors.primary + '1A',
+    minHeight: 96,
   },
-  mealBtnDisabled: { backgroundColor: colors.neutral },
-  mealBtnText: { ...typography.captionBold, color: colors.bg },
+  mealTileDone: { borderColor: colors.border, backgroundColor: colors.surfaceHigh },
+  mealTileIcon: { fontSize: 26 },
+  mealTileLabel: { ...typography.bodyBold, color: colors.primary, marginTop: spacing.xs },
+  mealTileSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+
+  actRow: { flexDirection: 'row', alignItems: 'center' },
+  actTime: { ...typography.tiny, color: colors.textFaint, width: 40 },
+  actDot: { width: 6, height: 6, borderRadius: 3, marginRight: spacing.sm },
+  actIcon: { fontSize: 15, width: 22 },
+  actLabel: { ...typography.caption, color: colors.text, fontWeight: '700' },
+  actDetail: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
+  actPoints: { ...typography.captionBold, marginLeft: spacing.sm },
+  actSession: { marginLeft: 68, marginTop: spacing.sm, marginBottom: spacing.sm },
+  emptyDay: { ...typography.caption, color: colors.textFaint },
+  cappedNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
+  vitalsFooter: {
+    ...typography.tiny,
+    color: colors.textFaint,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+
 
   gpsBar: {
     flexDirection: 'row',

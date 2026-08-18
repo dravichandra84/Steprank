@@ -11,11 +11,18 @@ const MYTHIC_HP = TIERS[TIERS.length - 1].minYearHp;
  * Deliberately front-loaded. The count per tier falls away as difficulty
  * climbs:
  *
- *     ROOKIE  ████████████████████████████████  ~30   day one / week one
- *     REGULAR ████████████████████████          ~25   first fortnight
- *     RARE    ██████████████████                ~19   you're committed
- *     EPIC    █████████████                     ~14   few people get here
- *     MYTHIC  ████████                           ~9   almost nobody
+ *     ROOKIE  ████████████████████████████████   28   day one / week one
+ *     REGULAR ████████████████████████           23   first fortnight
+ *     RARE    ██████████████████                 20   you're committed
+ *     EPIC    ███████████████                    16   few people get here
+ *     MYTHIC  ████████                            9   almost nobody
+ *
+ * ── EVERY BADGE IS MEASURED ───────────────────────────────────────────────
+ * Each carries a `metric` naming the quantity its `target` applies to, and
+ * `badgeProgress()` scores it against a `YearStats`. Progress used to be a
+ * hand-typed literal on all 95 and drifted badly — a 61km badge beside a
+ * 3,134km lifetime. `scripts/simulate.ts` now asserts what a year of each
+ * archetype actually earns, so the ladder is a test rather than a claim.
  *
  * A ladder whose first rung is "walk 100km" loses everyone in week one. Early
  * wins cost nothing and convert a curious installer into a returning user, so

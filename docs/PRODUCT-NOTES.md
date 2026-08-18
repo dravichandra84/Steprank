@@ -676,6 +676,43 @@ Ranked by likely impact per unit of effort.
 
 **6. Active minutes as a first-class metric alongside steps.** More inclusive (wheelchair users, swimmers, cyclists, older users), and matches the WHO's own guideline framing.
 
+### Streaks, naps and derived badges — decided Aug 2026
+
+**A rest day bridges a streak; two in a row end it.** The app has shipped the
+line "Rest days never break a streak here. That is deliberate." for months with
+nothing computing a streak at all, so whether a 7-day badge was reachable for
+someone who takes weekends off was undefined. Taken literally the promise makes
+every streak 365 days long, because a day you did nothing is indistinguishable
+from a day you rested — and the badge ladder collapses. One day off is part of
+training, a week off is a break. `streakDays()` in `scoring.ts`.
+
+A streak also counts days that **reached the target**, not days that were merely
+"active". The simulation used activity, which is why a Casual archetype that
+never once hit its goal still reported a 7-day streak.
+
+**Naps earn Mind points, flat.** 2 points each, two a day, inside Mind's
+existing 20-point budget — the same shape as meals. Deliberately NOT
+proportional to duration: this section already establishes that scoring sleep
+duration punishes insomnia, shift work, a newborn and illness, and that the
+orthosomnia risk scales with how much the score matters. A nap has no bedtime to
+be consistent about, so it pays a flat amount for having happened. Sleeping
+longer never earns more; it also never costs anything.
+
+**Badge progress is derived, not authored.** Every badge carries a `metric`
+naming the quantity its target measures, and progress is computed from a
+`YearStats` snapshot. The literals it replaced had drifted badly — a 61 km badge
+beside a 3,134 km lifetime, a 30-day-streak badge showing unearned against a
+longest streak of 34, and a Mythic badge still targeting the pre-simulation
+24,000 HP threshold against a real 90,000. Two metrics stay un-derivable and are
+named as such: `community` (depends on other people) and `manual` (measures
+something the app does not track, like a water goal).
+
+**A casual year is now a test, not a claim.** `scripts/simulate.ts` evaluates
+every badge against the year each archetype actually produces, and asserts a
+casual user clears nearly all rookie, most regular, most rare, a few epic and no
+mythic while landing in Rare. The archetype used to *declare* its badge count
+and the simulation believed it.
+
 **7. Rest-day intelligence.** ✅ **Built** — `src/data/coach.ts`. The app no longer just treats rest as neutral; it recommends one. A streak of 10+ days with 6 of the last 7 active produces a `rest` nudge, and that nudge outranks every other suggestion the coach can make, including "you're 5 points off a full day". That priority ordering *is* the feature — a coach that says "nearly there" to someone on day fourteen is the thing this note was written against.
 
 Everything else about it follows from the constraints already in this document: one nudge at a time (never a list), `null` as the common output (silence over nagging, the `CHEER_DAILY_LIMIT` reasoning applied to the app's own voice), no grading of a short night or a missed day, nothing about bodies or food quality, and no health claims. It is in-app only — push notifications remain out of Phase 1 scope. The simulation asserts the rest-priority and the before-6am silence, because both regress invisibly: a coach that quietly stops recommending rest just looks like a coach with less to say.

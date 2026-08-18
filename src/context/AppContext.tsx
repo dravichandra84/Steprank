@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { UserProfile } from '../types';
-import { CURRENT_USER } from '../data/mockData';
+import { CURRENT_USER, MOCK_TODAY } from '../data/mockData';
+import { recentDays } from '../data/dayLog';
+import { sealDay } from '../lib/ledger';
 import { secureGet, secureSet, secureRemove } from '../lib/secureStorage';
 
 const STORAGE_KEY = 'steprank.profile.v1';
@@ -46,6 +48,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     })();
   }, []);
+
+  // ── Seal elapsed days into the ledger ───────────────────────────────────
+  // `appendDay` had existed since Phase 1 with ZERO callers, so the ledger was
+  // always empty — Google Drive was backing up a zero-entry chain while the
+  // Profile and Leaderboard both told the user their "lifetime total is kept
+  // forever in your ledger".
+  //
+  // Sealing is append-only and refuses a date it already holds, so running
+  // this on every launch is safe and idempotent. Today is deliberately NOT
+  // sealed: the day is still being lived, and a ledger that permits rewrites
+  // is not a ledger.
+  useEffect(() => {
+    if (isLoading || !profile) return;
+    (async () => {
+      try {
+        for (const day of recentDays(30)) {
+          if (day.date >= MOCK_TODAY) continue;
+          await sealDay(
+            day.date,
+            { heart: day.heart, soul: day.soul, mind: day.mind, raw: day.heart + day.soul + day.mind, total: day.total },
+            day.activities.map((a) => ({ at: a.at, kind: a.kind, pillar: a.pillar, points: a.points }))
+          );
+        }
+      } catch {
+        // A ledger failure must never block the app from opening. It is a
+        // record, not a gate.
+      }
+    })();
+  }, [isLoading, profile]);
 
   const completeOnboarding = async (newProfile: UserProfile) => {
     setProfile(newProfile);

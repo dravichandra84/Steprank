@@ -21,6 +21,7 @@ import { HealthBreakdown, POINTS, health } from './points';
 import { FriendLink } from './friends';
 import { ageBandFor, ageFromBirthYear, dailyTargetFor } from './ageTargets';
 import {
+  DayScore,
   MEAL_DAILY_CAP,
   MEAL_POINTS,
   PERFECT_DAY,
@@ -564,7 +565,7 @@ export const MONTH_LENGTHS = [31, 28, 31, 30, 31, 30, 31, 16];
 const dayRand = mulberry32(7331);
 const vary = (spread: number) => 1 + (dayRand() + dayRand() - 1) * spread;
 
-const MONTHS = (() => {
+export const MONTHS = (() => {
   let running = 0;
   return MONTH_SHAPE.map((m, i) => {
     const days = MONTH_LENGTHS[i];
@@ -576,6 +577,14 @@ const MONTHS = (() => {
     let mealsTotal = 0;
     let restDays = 0;
     let perfectDays = 0;
+
+    const dayRecords: {
+      dayOfMonth: number;
+      steps: number;
+      sleepConsistency: number;
+      mealsLogged: number;
+      score: DayScore;
+    }[] = [];
 
     const dailyTotals = Array.from({ length: days }, (_, d) => {
       const active = d < m.activeDays;
@@ -612,6 +621,13 @@ const MONTHS = (() => {
         target: MY_DAILY_TARGET,
         sleepConsistency,
         mealsLogged,
+      });
+      dayRecords.push({
+        dayOfMonth: d + 1,
+        steps,
+        sleepConsistency,
+        mealsLogged,
+        score: day,
       });
       bestDay = Math.max(bestDay, day.total);
       bestSteps = Math.max(bestSteps, steps);
@@ -651,6 +667,10 @@ const MONTHS = (() => {
       } as MonthHistoryEntry,
       score: month,
       pillars,
+      // Kept rather than discarded: the day history and the ledger both need
+      // per-day detail, and this generator was already producing it.
+      dayRecords,
+      monthIndex: i,
       bestDay,
       bestSteps,
       stepsTotal,
