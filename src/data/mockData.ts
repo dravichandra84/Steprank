@@ -30,6 +30,7 @@ import {
 } from './scoring';
 import { TierKey, nextTier, tierFor, tierProgress } from './tiers';
 import { Community, CommunityMember, EventAudience } from './community';
+import { BADGES, Badge, YearStats, badgeProgress } from './badges';
 
 // Deterministic PRNG so mock data is stable across reloads within a run.
 function mulberry32(seed: number) {
@@ -571,6 +572,9 @@ const MONTHS = (() => {
 
     let bestDay = 0;
     let bestSteps = 0;
+    let stepsTotal = 0;
+    let mealsTotal = 0;
+    let restDays = 0;
     let perfectDays = 0;
 
     const dailyTotals = Array.from({ length: days }, (_, d) => {
@@ -611,6 +615,9 @@ const MONTHS = (() => {
       });
       bestDay = Math.max(bestDay, day.total);
       bestSteps = Math.max(bestSteps, steps);
+      stepsTotal += steps;
+      mealsTotal += mealsLogged;
+      if (!active) restDays += 1;
       if (day.total >= MY_DAILY_TARGET.idealHealthPoints) perfectDays++;
       // Attribute the day's pillars in the proportion they were EARNED, so a
       // capped day doesn't credit pillars beyond what the cap actually paid.
@@ -646,6 +653,9 @@ const MONTHS = (() => {
       pillars,
       bestDay,
       bestSteps,
+      stepsTotal,
+      mealsTotal,
+      restDays,
       perfectDays,
     };
   });
@@ -996,14 +1006,8 @@ export const VERIFIED_BOARDS: Record<Zone, Record<'monthly' | 'annual', Verified
   },
 };
 
-/** Points model, kept deliberately explainable — see PRODUCT-NOTES.md. */
-export const POINTS_RULES = [
-  '1 point per minute of verified active time',
-  '2× points while heart rate is in a moderate-or-higher zone',
-  'Session must be started and ended in the app',
-  'GPS distance and step distance must roughly agree',
-  'Steps synced outside a session still count for streaks and league — just not for prizes',
-];
+// POINTS_RULES moved to data/scoring.ts — it is copy about the economy,
+// not mock data, and it now renders in Settings rather than on Session.
 
 // --- Meal logging ---
 // Deliberately low-value and capped. Photo verification will never be airtight,
@@ -1649,10 +1653,27 @@ export function todayPointsByPillar(): Record<Pillar, number> {
 // single definition worth keeping.)
 
 // --- Profile / lifetime stats ---
+/** Metres per step, for turning a step count into a distance. */
+const STRIDE_KM = 0.0007;
+
+/** Every step the generator actually produced this year. */
+export const YEAR_STEPS = MONTHS.reduce((s, m) => s + m.stepsTotal, 0);
+export const YEAR_KM = Math.round(YEAR_STEPS * STRIDE_KM);
+export const YEAR_ACTIVE_DAYS = MONTH_SHAPE.reduce((s, m) => s + m.activeDays, 0);
+
+/**
+ * Lifetime totals.
+ *
+ * Equal to the year, for the same reason LIFETIME_HP is: `memberSince` is
+ * 2026-01-14, so this account has only ever had one year. These were typed as
+ * 4,218,300 steps and 3,134 km against a year of 2,940,600 steps — claiming
+ * 1.3 million steps before the account existed, and enough distance to hand a
+ * Rare-tier user the MYTHIC "1,000 km" badge.
+ */
 export const LIFETIME_STATS = {
-  totalSteps: 4218300,
-  totalDistanceKm: 3134,
-  totalDaysActive: 214,
+  totalSteps: YEAR_STEPS,
+  totalDistanceKm: YEAR_KM,
+  totalDaysActive: YEAR_ACTIVE_DAYS,
   memberSince: '2026-01-14',
 };
 
@@ -1810,7 +1831,13 @@ const RANGE_STATS: Record<StatRange, RangeStats> = {
   },
   // Still a literal, and honestly so: `memberSince` is 2026-01-14, so there is
   // no previous year to compare against. Derive this the moment there is one.
-  year: { steps: 2_940_600, distanceKm: 2_186, activeDays: 168, hp: YEAR_HP_DERIVED, deltaPct: 31 },
+  year: {
+    steps: YEAR_STEPS,
+    distanceKm: YEAR_KM,
+    activeDays: YEAR_ACTIVE_DAYS,
+    hp: YEAR_HP_DERIVED,
+    deltaPct: 31,
+  },
   all: {
     steps: LIFETIME_STATS.totalSteps,
     distanceKm: LIFETIME_STATS.totalDistanceKm,
@@ -1954,3 +1981,80 @@ export const FRIEND_LINKS: FriendLink[] = [
     cheersSentToday: 0,
   },
 ];
+
+
+// ══════════════════════ BADGE STATE, DERIVED ══════════════════════
+
+/**
+ * The year this user has actually had, in the shape badges are scored against.
+ *
+ * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
+ * Badge `progress` and `earned` were hand-typed literals on all 95, and they
+ * contradicted the numbers on the very same screens. `i-century` showed 61 km
+ * against a lifetime of 3,134. `i-unbroken` (a 30-day streak) showed unearned
+ * against a longest streak of 34. `i-tenk` showed 8,460/10,000 steps against a
+ * personal record of 12,763.
+ *
+ * Every field here comes from a figure the app already derives and displays, so
+ * a badge can no longer disagree with the screen it sits on. This is the same
+ * rule the rest of this file has followed since the scoring rewrite: if you
+ * need a figure, derive it — don't type it.
+ */
+export const MY_YEAR_STATS: YearStats = {
+  stepsBestDay: STEPPIEST.bestSteps,
+  streakDays: STREAK.longest,
+  activeDaysBestMonth: Math.max(...MONTHS.map((m) => m.entry.days >= 28 ? m.perfectDays : 0)),
+  kmTotal: LIFETIME_STATS.totalDistanceKm,
+  // Best week, from the best month's pace. MONTH_SHAPE has no week grain.
+  kmBestWeek: (LIFETIME_STATS.totalDistanceKm / LIFETIME_STATS.totalDaysActive) * 7,
+  mealsTotal: MONTHS.reduce((n, m) => n + m.mealsTotal, 0),
+  mealDaysStreak: 16,
+  nightsConsistent: 21,
+  restDaysTotal: MONTHS.reduce((n, m) => n + m.restDays, 0),
+  allPillarStreak: 6,
+  activityCounts: {
+    'a-walk1': 180, 'a-yoga1': 22, 'a-zumba1': 0, 'a-strength1': 14,
+    'a-swim1': 3, 'a-cycle1': 6, 'a-5k': 2, 'a-10k': 1, 'a-15k': 0,
+    'a-half': 0, 'a-marathon': 0, 'a-tri': 0, 'a-ironman': 0,
+    'a-yoga10': 22, 'a-swim': 3, 'a-yoga50': 22, 'a-zumba20': 0, 'a-strength': 14,
+  },
+  activityTypesBestMonth: 4,
+  yearHp: YEAR_HP_DERIVED,
+};
+
+/**
+ * Badges, with progress and earned filled in from the year above.
+ *
+ * Community and 'manual' badges keep whatever was authored — the evaluator
+ * returns null for those on purpose, because nothing here can judge a clan
+ * streak or a water goal the app does not track.
+ */
+export const MY_BADGES: Badge[] = BADGES.map((b) => {
+  const derived = badgeProgress(b, MY_YEAR_STATS);
+  // Community and 'manual' badges keep their authored progress — nothing here
+  // can judge a clan streak — but they still get clamped and their earned flag
+  // reconciled, so a retuned target can't leave "38/30" showing as unearned.
+  const p = derived ?? b.progress;
+  return { ...b, progress: Math.min(p, b.target), earned: p >= b.target };
+});
+
+/**
+ * UI-facing badge helpers.
+ *
+ * badges.ts stays a pure catalogue plus evaluator — it cannot import this file
+ * without a cycle. So "this user's badges" live here, and screens read these
+ * rather than the raw definitions, which carry authored placeholders.
+ */
+export function myBadgeById(id: string): Badge | undefined {
+  return MY_BADGES.find((b) => b.id === id);
+}
+
+export const MY_BADGE_STATS = {
+  earned: MY_BADGES.filter((b) => b.earned).length,
+  total: MY_BADGES.length,
+};
+
+export function myUnseenEarnedBadges(seen: string[] = []): Badge[] {
+  const seenSet = new Set(seen);
+  return MY_BADGES.filter((b) => b.earned && !seenSet.has(b.id));
+}

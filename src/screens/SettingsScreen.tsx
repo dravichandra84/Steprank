@@ -8,6 +8,7 @@ import { PALETTE_LABELS } from '../theme/palettes';
 import { useApp } from '../context/AppContext';
 import * as GoogleDrive from '../lib/googleDrive';
 import { AREA_OPTIONS } from '../data/areas';
+import { PERFECT_DAY, POINTS_RULES } from '../data/scoring';
 import {
   PLANS,
   PLUS_ENTITLEMENTS,
@@ -387,6 +388,24 @@ export default function SettingsScreen() {
         />
       </Card>
 
+      {/* ── HOW POINTS WORK ──────────────────────────────────────────────
+          Moved here from the Session screen. "Rules & fair play" below was a
+          row with no onPress and nowhere to go — an empty promise pointing at
+          exactly this content, so the content came to it instead. */}
+      <SectionTitle>How points work</SectionTitle>
+      <Card>
+        {POINTS_RULES.map((r) => (
+          <View key={r} style={styles.ruleRow}>
+            <Text style={styles.ruleDot}>•</Text>
+            <Text style={styles.ruleText}>{r}</Text>
+          </View>
+        ))}
+        <Text style={styles.helpText}>
+          Health Points are Heart + Mind + Soul. A full day is {PERFECT_DAY}, and the daily cap
+          stops one huge day outweighing a month of showing up.
+        </Text>
+      </Card>
+
       <SectionTitle>About</SectionTitle>
       <Card style={{ padding: 0 }}>
         <TouchableOpacity style={[styles.linkRow, styles.areaOptionBorder]}>
@@ -452,6 +471,9 @@ const makeStyles = (colors: Palette) =>
   areaPincode: { ...typography.caption, color: colors.textDim },
   checkmark: { color: colors.primary, ...typography.h3 },
   rowCard: { flexDirection: 'row', alignItems: 'center' },
+  ruleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: 4 },
+  ruleDot: { ...typography.body, color: colors.primary },
+  ruleText: { ...typography.caption, color: colors.textDim, flex: 1 },
   linkRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

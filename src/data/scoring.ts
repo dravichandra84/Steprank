@@ -129,15 +129,89 @@ export function soulPointsFromMeals(mealsLogged: number): number {
   return Math.min(PILLAR_BUDGET.soul, Math.max(0, mealsLogged) * MEAL_POINTS);
 }
 
+/**
+ * Naps: 2 points each, two a day, inside Mind's existing 20-point budget.
+ *
+ * ── WHY FLAT AND NOT BY LENGTH ────────────────────────────────────────────
+ * A nap has no bedtime to be consistent about, so it cannot be scored the way
+ * the night is. The obvious alternative — pay by minutes slept — is the one
+ * thing the sleep design rules out: docs/PRODUCT-NOTES.md is explicit that
+ * scoring duration punishes insomnia, shift work, a newborn and illness, and
+ * that the orthosomnia risk scales with how much the score matters.
+ *
+ * So a nap pays a flat amount for having happened, exactly the way a meal
+ * does. Sleeping longer never earns more; it just doesn't cost anything
+ * either. The shape here is deliberately identical to soulPointsFromMeals.
+ */
+export const NAP_POINTS = 2;
+export const NAP_DAILY_CAP = 2;
+
+/**
+ * The whole Mind pillar: bedtime consistency, plus anything naps added.
+ *
+ * Bounded by PILLAR_BUDGET.mind so the two sources can never combine past the
+ * pillar's share of a perfect day, and never negative.
+ */
+export function mindPoints(consistencyScore: number, naps = 0): number {
+  const fromBedtime = mindPointsFromConsistency(consistencyScore);
+  const fromNaps = Math.min(NAP_DAILY_CAP, Math.max(0, naps)) * NAP_POINTS;
+  return Math.min(PILLAR_BUDGET.mind, fromBedtime + fromNaps);
+}
+
+/**
+ * Longest streak, where a rest day bridges rather than breaks.
+ *
+ * ── REST DAYS DO NOT BREAK A STREAK ───────────────────────────────────────
+ * This is the rule the app has been telling users for months with no code
+ * behind it — data/badges.ts ships the line "Rest days never break a streak
+ * here. That is deliberate." Nothing computed a streak at all, so whether a
+ * 7-day badge was reachable for someone who takes weekends off was undefined.
+ *
+ * ── WHY ONE REST DAY AND NOT UNLIMITED ────────────────────────────────────
+ * "Rest never breaks it" taken literally makes every streak 365 days long,
+ * because a day you did nothing is indistinguishable from a day you rested,
+ * and the badge ladder collapses. So a SINGLE rest day is bridged — the
+ * streak survives it and continues counting — and two in a row ends the run.
+ *
+ * That is the honest version of the promise: one day off is part of training,
+ * a week off is a break. It also makes the ladder work for a normal week —
+ * Mon–Fri active with a rested Saturday carries the streak through Sunday.
+ *
+ * Rest days bridge the run but do not add to its length; only days you turned
+ * up for count toward the number.
+ */
+export function streakDays(days: { hitGoal: boolean; isRestDay?: boolean }[]): number {
+  let best = 0;
+  let run = 0;
+  let restRun = 0;
+
+  for (const d of days) {
+    if (d.hitGoal) {
+      run += 1;
+      restRun = 0;
+      best = Math.max(best, run);
+    } else if (d.isRestDay && restRun === 0 && run > 0) {
+      // One rest day is bridged: the run survives but does not grow.
+      restRun = 1;
+    } else {
+      run = 0;
+      restRun = 0;
+    }
+  }
+  return best;
+}
+
 /** A whole day, scored and bounded. */
 export function scoreDay(input: {
   steps: number;
   target: DailyTarget;
   sleepConsistency: number;
   mealsLogged: number;
+  /** Daytime sleeps recorded by the watch. Flat-scored — see NAP_POINTS. */
+  naps?: number;
 }): DayScore {
   const heart = heartPointsFromSteps(input.steps, input.target);
-  const mind = mindPointsFromConsistency(input.sleepConsistency);
+  const mind = mindPoints(input.sleepConsistency, input.naps ?? 0);
   const soul = soulPointsFromMeals(input.mealsLogged);
 
   const raw = heart + mind + soul;
@@ -212,3 +286,21 @@ export function scoreMonth(input: MonthInput): MonthScore {
 export function scoreYear(months: MonthScore[]): number {
   return months.reduce((s, m) => s + m.total, 0);
 }
+
+
+/**
+ * How points work, in the user's words.
+ *
+ * Lives here rather than in mockData because it is not mock anything — it is a
+ * description of the rules in this file, and it should be edited in the same
+ * breath as the rules themselves. It renders in Settings; it used to sit on the
+ * Session screen, which is where you go to start a workout, not to read policy.
+ */
+export const POINTS_RULES = [
+  '1 point per minute of verified active time',
+  '2× points while heart rate is in a moderate-or-higher zone',
+  'Session must be started and ended in the app',
+  'GPS distance and step distance must roughly agree',
+  // Said "streaks and league" until the leagues→tiers rewrite left it behind.
+  'Steps synced outside a session still count for streaks and your tier — just not for prizes',
+];

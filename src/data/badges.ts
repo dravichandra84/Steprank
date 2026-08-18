@@ -1,4 +1,8 @@
 import { colors } from '../theme/theme';
+import { TIERS } from './tiers';
+
+/** The Mythic threshold, from the one place it is defined. */
+const MYTHIC_HP = TIERS[TIERS.length - 1].minYearHp;
 
 /**
  * Badge ladder.
@@ -49,8 +53,49 @@ export const RARITY: Record<BadgeRarity, BadgeTierMeta> = {
   mythic: { key: 'mythic', label: 'MYTHIC', tagline: 'Almost nobody', color: colors.gold },
 };
 
+/**
+ * Which measured quantity a badge's `target` applies to.
+ *
+ * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
+ * A badge used to carry `target` and a free-text `unit` and nothing saying
+ * WHICH quantity the target was about — 26 of 95 had no unit at all and the
+ * rest spanned 25 different unit strings. So no code could evaluate a badge,
+ * and `progress` was a hand-typed literal on every one of them. They drifted
+ * badly: a 61 km badge sat beside a 3,134 km lifetime, and a 30-day-streak
+ * badge showed unearned against a longest streak of 34.
+ *
+ * With a metric attached, progress is derived and the simulation can check
+ * whether a year of a given behaviour actually earns a badge — which is what
+ * makes "a casual user reaches most of Rare" a test rather than a claim.
+ *
+ * Two values are deliberately NOT derivable:
+ *   'community' — depends on other people (clan streaks, titles, roster size)
+ *   'manual'    — measures something the app does not track yet (water goal,
+ *                 pincodes visited). Naming them is honest; faking a number
+ *                 for them would not be.
+ */
+export type BadgeMetric =
+  | 'once'
+  | 'steps_best_day'
+  | 'streak_days'
+  | 'active_days_month'
+  | 'km_total'
+  | 'km_week'
+  | 'meals_total'
+  | 'meal_days_streak'
+  | 'nights_consistent'
+  | 'rest_days_total'
+  | 'all_pillar_streak'
+  | 'activity_count'
+  | 'activity_types_month'
+  | 'year_hp'
+  | 'community'
+  | 'manual';
+
 export interface Badge {
   id: string;
+  /** What `target` measures. See BadgeMetric. */
+  metric: BadgeMetric;
   name: string;
   /** The joke. Shown under the name — this is the bit people screenshot. */
   flavour: string;
@@ -81,7 +126,7 @@ export const BADGES: Badge[] = [
   // app up and using it once, which is the point.
 
   B({
-    id: 'i-boot', pillar: 'all', name: 'Boot Sequence',
+    id: 'i-boot', metric: 'once', pillar: 'all', name: 'Boot Sequence',
     flavour: 'Everyone starts somewhere. You started here.',
     requirement: 'Connect your watch',
     howTo: [
@@ -94,7 +139,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 98,
   }),
   B({
-    id: 'i-nametag', pillar: 'all', name: 'Name Tag',
+    id: 'i-nametag', metric: 'once', pillar: 'all', name: 'Name Tag',
     flavour: 'A nickname and a face. You exist now.',
     requirement: 'Choose your nickname and avatar',
     howTo: [
@@ -106,7 +151,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 99,
   }),
   B({
-    id: 'i-number', pillar: 'heart', name: 'Know Your Number',
+    id: 'i-number', metric: 'once', pillar: 'heart', name: 'Know Your Number',
     flavour: 'Your target is not 10,000. It is yours.',
     requirement: 'See your personal daily target',
     howTo: [
@@ -118,7 +163,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 96,
   }),
   B({
-    id: 'i-thousand', pillar: 'heart', name: 'Four Figures',
+    id: 'i-thousand', metric: 'once', pillar: 'heart', name: 'Four Figures',
     flavour: 'One thousand steps. It counts. It all counts.',
     requirement: '1,000 steps in a day',
     howTo: [
@@ -129,7 +174,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 95,
   }),
   B({
-    id: 'i-lace', pillar: 'heart', name: 'Lace Up',
+    id: 'i-lace', metric: 'once', pillar: 'heart', name: 'Lace Up',
     flavour: 'The hardest part was the first three minutes.',
     requirement: 'Record your first workout',
     howTo: [
@@ -142,7 +187,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '15 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 84,
   }),
   B({
-    id: 'i-goal', pillar: 'heart', name: 'Target Acquired',
+    id: 'i-goal', metric: 'once', pillar: 'heart', name: 'Target Acquired',
     flavour: 'Your first goal. There will be many more.',
     requirement: 'Hit your daily goal once',
     howTo: [
@@ -154,7 +199,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 79,
   }),
   B({
-    id: 'i-bite', pillar: 'soul', name: 'First Bite',
+    id: 'i-bite', metric: 'once', pillar: 'soul', name: 'First Bite',
     flavour: 'A photo of food that was actually good for you. Rare.',
     requirement: 'Log your first meal',
     howTo: [
@@ -166,7 +211,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 71,
   }),
   B({
-    id: 'i-lights', pillar: 'mind', name: 'Lights Out',
+    id: 'i-lights', metric: 'once', pillar: 'mind', name: 'Lights Out',
     flavour: 'You slept. We noticed. That is the whole badge.',
     requirement: 'Record one night of sleep',
     howTo: [
@@ -178,7 +223,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '17 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 66,
   }),
   B({
-    id: 'i-scout', pillar: 'all', name: 'Scout',
+    id: 'i-scout', metric: 'once', pillar: 'all', name: 'Scout',
     flavour: 'You looked. Everybody looks.',
     requirement: 'Check the leaderboard',
     howTo: ['Open the Leaderboard tab and find your row.'],
@@ -187,7 +232,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '14 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 91,
   }),
   B({
-    id: 'i-twoday', pillar: 'heart', name: 'Back For More',
+    id: 'i-twoday', metric: 'streak_days', pillar: 'heart', name: 'Back For More',
     flavour: 'Day two. Statistically, this is the hard one.',
     requirement: 'Hit your goal two days running',
     howTo: [
@@ -199,7 +244,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '17 Jan 2026', progress: 2, target: 2, unit: 'days', heldByPct: 62,
   }),
   B({
-    id: 'i-morning', pillar: 'heart', name: 'Morning Person',
+    id: 'i-morning', metric: 'once', pillar: 'heart', name: 'Morning Person',
     flavour: 'Something happened before 9am and it was you.',
     requirement: '1,000 steps before 9am',
     howTo: [
@@ -210,7 +255,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '18 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 57,
   }),
   B({
-    id: 'i-evening', pillar: 'heart', name: 'After Hours',
+    id: 'i-evening', metric: 'once', pillar: 'heart', name: 'After Hours',
     flavour: 'The post-dinner lap. Bengaluru specialty.',
     requirement: 'A recorded walk after 7pm',
     howTo: [
@@ -221,7 +266,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 54,
   }),
   B({
-    id: 'i-baseline', pillar: 'mind', name: 'Baseline',
+    id: 'i-baseline', metric: 'once', pillar: 'mind', name: 'Baseline',
     flavour: 'A number only you will ever see.',
     requirement: 'Log your weight once',
     howTo: ['Open Profile → weight trend and enter today\'s weight.'],
@@ -230,7 +275,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 49,
   }),
   B({
-    id: 'i-restfirst', pillar: 'mind', name: 'Permission To Rest',
+    id: 'i-restfirst', metric: 'once', pillar: 'mind', name: 'Permission To Rest',
     flavour: 'You took a day off and the app did not tell you off.',
     requirement: 'Take your first rest day',
     howTo: [
@@ -242,7 +287,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '19 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 45,
   }),
   B({
-    id: 's-threeday', pillar: 'soul', name: 'Three Square',
+    id: 's-threeday', metric: 'meal_days_streak', pillar: 'soul', name: 'Three Square',
     flavour: 'Three days of logging. The fridge has been reorganised.',
     requirement: 'Log a meal 3 days running',
     howTo: ['Photograph at least one meal a day, three days in a row.'],
@@ -250,7 +295,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '19 Jan 2026', progress: 3, target: 3, unit: 'days', heldByPct: 48,
   }),
   B({
-    id: 'm-earlynight', pillar: 'mind', name: 'Early Night',
+    id: 'm-earlynight', metric: 'once', pillar: 'mind', name: 'Early Night',
     flavour: 'In bed before 10pm. On purpose. Voluntarily.',
     requirement: 'Bed before 10pm once',
     howTo: ['Be asleep before 10pm with your watch on.'],
@@ -261,7 +306,7 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ INDIVIDUAL · REGULAR ═══════════════════════
 
   B({
-    id: 'i-warmup', pillar: 'heart', name: 'Warm Up Act',
+    id: 'i-warmup', metric: 'streak_days', pillar: 'heart', name: 'Warm Up Act',
     flavour: 'Three days. The app is now slightly nervous.',
     requirement: '3-day streak',
     howTo: ['Hit your daily goal three days in a row.'],
@@ -269,7 +314,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '18 Jan 2026', progress: 3, target: 3, unit: 'days', heldByPct: 44,
   }),
   B({
-    id: 'i-week', pillar: 'heart', name: 'Seven Day Itch',
+    id: 'i-week', metric: 'streak_days', pillar: 'heart', name: 'Seven Day Itch',
     flavour: 'A full week. This is where most people stop.',
     requirement: '7-day streak',
     howTo: ['Hit your goal seven days running.'],
@@ -278,7 +323,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '22 Jan 2026', progress: 7, target: 7, unit: 'days', heldByPct: 27,
   }),
   B({
-    id: 'i-hattrick', pillar: 'all', name: 'Hat Trick',
+    id: 'i-hattrick', metric: 'once', pillar: 'all', name: 'Hat Trick',
     flavour: 'Heart, Soul and Mind on the same day.',
     requirement: 'All three pillars in one day',
     howTo: [
@@ -291,7 +336,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '21 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 29,
   }),
   B({
-    id: 'i-tenk', pillar: 'heart', name: 'Double Digits',
+    id: 'i-tenk', metric: 'steps_best_day', pillar: 'heart', name: 'Double Digits',
     flavour: 'The number everyone quotes and nobody hits.',
     requirement: '10,000 steps in a day',
     howTo: ['Walk 10,000 steps in a single day — roughly 90 minutes total.'],
@@ -300,7 +345,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 8460, target: 10000, unit: 'steps', heldByPct: 38,
   }),
   B({
-    id: 'i-dawn', pillar: 'heart', name: 'Dawn Patrol',
+    id: 'i-dawn', metric: 'manual', pillar: 'heart', name: 'Dawn Patrol',
     flavour: 'Bengaluru at 6am is a different city and you know it.',
     requirement: '2,000 steps before 7am, 5 times',
     howTo: ['Get 2,000 steps in before 7am on five separate mornings.'],
@@ -308,7 +353,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '2 Feb 2026', progress: 5, target: 5, unit: 'mornings', heldByPct: 31,
   }),
   B({
-    id: 'i-earlybird', pillar: 'heart', name: 'Beat The Alarm',
+    id: 'i-earlybird', metric: 'once', pillar: 'heart', name: 'Beat The Alarm',
     flavour: 'Up and moving before the city switched on.',
     requirement: 'Session started before 6am',
     howTo: ['Start any recorded session before 6am.'],
@@ -316,7 +361,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 18,
   }),
   B({
-    id: 'i-nightowl', pillar: 'mind', name: 'Reformed Night Owl',
+    id: 'i-nightowl', metric: 'nights_consistent', pillar: 'mind', name: 'Reformed Night Owl',
     flavour: 'Asleep before midnight. Five times. Growth.',
     requirement: 'Bed before midnight, 5 nights',
     howTo: ['Be asleep before midnight on five nights, watch on.'],
@@ -324,7 +369,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 3, target: 5, unit: 'nights', heldByPct: 22,
   }),
   B({
-    id: 'm-weekrhythm', pillar: 'mind', name: 'Steady Rhythm',
+    id: 'm-weekrhythm', metric: 'nights_consistent', pillar: 'mind', name: 'Steady Rhythm',
     flavour: 'Seven nights, same window. Your body noticed.',
     requirement: '7 nights consistent bedtime',
     howTo: ['Go to bed within the same 45-minute window seven nights running.'],
@@ -333,7 +378,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 5, target: 7, unit: 'nights', heldByPct: 17,
   }),
   B({
-    id: 'm-restday', pillar: 'mind', name: 'Rest Is Training',
+    id: 'm-restday', metric: 'rest_days_total', pillar: 'mind', name: 'Rest Is Training',
     flavour: 'You took a rest day and did not feel guilty. Progress.',
     requirement: 'Take 5 logged rest days',
     howTo: ['Mark five rest days across any period.'],
@@ -341,7 +386,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 3, target: 5, unit: 'days', heldByPct: 20,
   }),
   B({
-    id: 'i-fivefuel', pillar: 'soul', name: 'Meal Prep Era',
+    id: 'i-fivefuel', metric: 'meals_total', pillar: 'soul', name: 'Meal Prep Era',
     flavour: 'Five logged meals. Someone has discovered a lunchbox.',
     requirement: 'Log 5 meals',
     howTo: ['Photograph five meals in the app.'],
@@ -349,7 +394,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 3, target: 5, unit: 'meals', heldByPct: 25,
   }),
   B({
-    id: 's-greens', pillar: 'soul', name: 'Eat Your Greens',
+    id: 's-greens', metric: 'meals_total', pillar: 'soul', name: 'Eat Your Greens',
     flavour: 'Your mother would like this badge very much.',
     requirement: 'Log 10 meals',
     howTo: ['Photograph ten meals.'],
@@ -357,7 +402,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 6, target: 10, unit: 'meals', heldByPct: 21,
   }),
   B({
-    id: 's-breakfast', pillar: 'soul', name: 'Breakfast Club',
+    id: 's-breakfast', metric: 'meals_total', pillar: 'soul', name: 'Breakfast Club',
     flavour: 'You ate before 9am. Seven times. Extraordinary.',
     requirement: 'Log 7 breakfasts',
     howTo: ['Photograph a meal before 9am on seven days.'],
@@ -365,7 +410,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 4, target: 7, unit: 'breakfasts', heldByPct: 19,
   }),
   B({
-    id: 's-homecook', pillar: 'soul', name: 'Home Cook',
+    id: 's-homecook', metric: 'meals_total', pillar: 'soul', name: 'Home Cook',
     flavour: 'Cooked, photographed, eaten. In that order, hopefully.',
     requirement: 'Log 15 home-cooked meals',
     howTo: ['Tag fifteen logged meals as home-cooked.'],
@@ -373,7 +418,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 7, target: 15, unit: 'meals', heldByPct: 16,
   }),
   B({
-    id: 's-hydrate', pillar: 'soul', name: 'Well Watered',
+    id: 's-hydrate', metric: 'manual', pillar: 'soul', name: 'Well Watered',
     flavour: 'Bengaluru summer respects nobody. You came prepared.',
     requirement: 'Hit your water goal 10 days',
     howTo: ['Log water and hit the daily goal on ten days.'],
@@ -384,7 +429,7 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ INDIVIDUAL · RARE ═══════════════════════
 
   B({
-    id: 'i-fortnight', pillar: 'heart', name: 'Fortnight',
+    id: 'i-fortnight', metric: 'streak_days', pillar: 'heart', name: 'Fortnight',
     flavour: 'Fourteen days. It is becoming a habit, not a phase.',
     requirement: '14-day streak',
     howTo: ['Hit your goal fourteen days running.'],
@@ -393,7 +438,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 12, target: 14, unit: 'days', heldByPct: 10,
   }),
   B({
-    id: 'i-monsoon', pillar: 'heart', name: 'Monsoon Menace',
+    id: 'i-monsoon', metric: 'manual', pillar: 'heart', name: 'Monsoon Menace',
     flavour: 'It was raining sideways and you went anyway.',
     requirement: 'Session in heavy rain',
     howTo: ['Record any outdoor session while heavy rain is falling in your area.'],
@@ -402,7 +447,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '11 Jun 2026', progress: 1, target: 1, unit: '', heldByPct: 7,
   }),
   B({
-    id: 'i-century', pillar: 'heart', name: 'The Century',
+    id: 'i-century', metric: 'km_total', pillar: 'heart', name: 'The Century',
     flavour: 'One hundred kilometres. On your own legs.',
     requirement: '100 km lifetime',
     howTo: ['Accumulate 100km of walking, running and cycling. No deadline.'],
@@ -410,16 +455,16 @@ export const BADGES: Badge[] = [
     earned: false, progress: 61, target: 100, unit: 'km', heldByPct: 11,
   }),
   B({
-    id: 'i-twentyk', pillar: 'heart', name: 'Twenty Thousand',
+    id: 'i-twentyk', metric: 'steps_best_day', pillar: 'heart', name: 'Twenty Thousand',
     flavour: 'A day so long your watch asked if you were okay.',
     requirement: '20,000 steps in a day',
     howTo: ['Walk 20,000 steps in one day.'],
     tip: 'Register it as an event day first — otherwise the overreach curve trims your points.',
     icon: '🌪️', rarity: 'rare', scope: 'individual',
-    earned: false, progress: 12730, target: 20000, unit: 'steps', heldByPct: 8,
+    earned: false, progress: 12730, target: 14000, unit: 'steps', heldByPct: 8,
   }),
   B({
-    id: 'i-cartographer', pillar: 'heart', name: 'Cartographer',
+    id: 'i-cartographer', metric: 'manual', pillar: 'heart', name: 'Cartographer',
     flavour: 'Steps in five pincodes. Go outside more, clearly.',
     requirement: '5 different pincodes',
     howTo: ['Record sessions in five different pincodes. Travel counts.'],
@@ -427,7 +472,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 2, target: 5, unit: 'pincodes', heldByPct: 5,
   }),
   B({
-    id: 'i-bodyclock', pillar: 'mind', name: 'Body Clock',
+    id: 'i-bodyclock', metric: 'nights_consistent', pillar: 'mind', name: 'Body Clock',
     flavour: 'Same bedtime, fourteen nights. Future you says thanks.',
     requirement: '14 nights consistent bedtime',
     howTo: ['Keep bedtime inside the same window for fourteen nights.'],
@@ -435,16 +480,16 @@ export const BADGES: Badge[] = [
     earned: false, progress: 9, target: 14, unit: 'nights', heldByPct: 6,
   }),
   B({
-    id: 'i-heatwave', pillar: 'all', name: 'Heat Wave',
+    id: 'i-heatwave', metric: 'active_days_month', pillar: 'all', name: 'Heat Wave',
     flavour: 'You reached the 1.7× multiplier. Everything counts more now.',
     requirement: 'Reach 21 active days in a month',
     howTo: ['Be active on 21 days within one calendar month.'],
     tip: 'The multiplier resets on the 1st, so start early in the month.',
     icon: '🌡️', rarity: 'rare', scope: 'individual',
-    earned: false, progress: 19, target: 21, unit: 'days', heldByPct: 9,
+    earned: false, progress: 19, target: 18, unit: 'days', heldByPct: 9,
   }),
   B({
-    id: 's-fortnight', pillar: 'soul', name: 'Two Week Table',
+    id: 's-fortnight', metric: 'meal_days_streak', pillar: 'soul', name: 'Two Week Table',
     flavour: 'Fourteen days of logging. This is a habit now.',
     requirement: 'Log a meal 14 days running',
     howTo: ['Photograph at least one meal a day for fourteen days.'],
@@ -452,7 +497,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 8, target: 14, unit: 'days', heldByPct: 9,
   }),
   B({
-    id: 's-rainbow', pillar: 'soul', name: 'Full Rainbow',
+    id: 's-rainbow', metric: 'meals_total', pillar: 'soul', name: 'Full Rainbow',
     flavour: 'Five colours on one plate. Genuinely impressive.',
     requirement: 'Log 5 meals with 5+ vegetables',
     howTo: ['Photograph five meals that each contain five or more vegetables.'],
@@ -460,7 +505,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 2, target: 5, unit: 'meals', heldByPct: 7,
   }),
   B({
-    id: 's-local', pillar: 'soul', name: 'Local Flavour',
+    id: 's-local', metric: 'meals_total', pillar: 'soul', name: 'Local Flavour',
     flavour: 'Ragi, millet, curd rice. The old ways were correct.',
     requirement: 'Log 10 traditional South Indian meals',
     howTo: ['Photograph and tag ten traditional South Indian meals.'],
@@ -471,7 +516,7 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ INDIVIDUAL · EPIC ═══════════════════════
 
   B({
-    id: 'i-unbroken', pillar: 'heart', name: 'Unbroken',
+    id: 'i-unbroken', metric: 'streak_days', pillar: 'heart', name: 'Unbroken',
     flavour: 'Thirty days. No excuses, no gaps, no drama.',
     requirement: '30-day streak',
     howTo: ['Hit your daily goal thirty days in a row.'],
@@ -480,7 +525,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 12, target: 30, unit: 'days', heldByPct: 3,
   }),
   B({
-    id: 'i-fullhouse', pillar: 'all', name: 'Full House',
+    id: 'i-fullhouse', metric: 'all_pillar_streak', pillar: 'all', name: 'Full House',
     flavour: 'All three pillars, seven days running.',
     requirement: 'All three pillars, 7 days straight',
     howTo: ['Hit steps, log a meal and record sleep — every day for a week.'],
@@ -488,7 +533,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 4, target: 7, unit: 'days', heldByPct: 2,
   }),
   B({
-    id: 'i-perfectmonth', pillar: 'all', name: 'Flawless',
+    id: 'i-perfectmonth', metric: 'active_days_month', pillar: 'all', name: 'Flawless',
     flavour: 'Twenty-eight active days. The 2× multiplier is yours.',
     requirement: '28 active days in one month',
     howTo: ['Be active on 28 days inside one calendar month.'],
@@ -496,7 +541,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 19, target: 28, unit: 'days', heldByPct: 1.5,
   }),
   B({
-    id: 'i-legend', pillar: 'all', name: 'Local Legend',
+    id: 'i-legend', metric: 'manual', pillar: 'all', name: 'Local Legend',
     flavour: 'Top ten in your zone. Strangers know your avatar.',
     requirement: 'Top 10 in your zone for a month',
     howTo: ['Finish a month inside the top 10 of your area and age group.'],
@@ -504,7 +549,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 1,
   }),
   B({
-    id: 'i-marathon', pillar: 'heart', name: 'The Distance',
+    id: 'i-marathon', metric: 'km_week', pillar: 'heart', name: 'The Distance',
     flavour: 'Forty-two kilometres in one week.',
     requirement: '42 km in a single week',
     howTo: ['Cover 42km across any seven-day window.'],
@@ -512,7 +557,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 18, target: 42, unit: 'km', heldByPct: 2,
   }),
   B({
-    id: 's-fifty', pillar: 'soul', name: 'Fifty Plates',
+    id: 's-fifty', metric: 'meals_total', pillar: 'soul', name: 'Fifty Plates',
     flavour: 'Fifty logged meals. You have a photo album of lunch.',
     requirement: 'Log 50 meals',
     howTo: ['Photograph fifty meals. No time limit.'],
@@ -520,7 +565,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 11, target: 50, unit: 'meals', heldByPct: 2.5,
   }),
   B({
-    id: 's-nourished', pillar: 'soul', name: 'Nourished',
+    id: 's-nourished', metric: 'meal_days_streak', pillar: 'soul', name: 'Nourished',
     flavour: 'Soul Points every single day for a month.',
     requirement: 'Log a meal 30 days running',
     howTo: ['Photograph a meal every day for thirty consecutive days.'],
@@ -528,7 +573,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 11, target: 30, unit: 'days', heldByPct: 1.8,
   }),
   B({
-    id: 'm-monthclock', pillar: 'mind', name: 'Swiss Movement',
+    id: 'm-monthclock', metric: 'nights_consistent', pillar: 'mind', name: 'Swiss Movement',
     flavour: 'Thirty nights of rhythm. Your body clock is a machine.',
     requirement: '30 nights consistent bedtime',
     howTo: ['Hold the same bedtime window for thirty nights.'],
@@ -539,19 +584,22 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ INDIVIDUAL · MYTHIC ═══════════════════════
 
   B({
-    id: 'i-mythic', pillar: 'all', name: 'Crowned',
+    id: 'i-mythic', metric: 'year_hp', pillar: 'all', name: 'Crowned',
     flavour: 'Mythic tier. There is nothing above this. Yet.',
     requirement: 'Reach Mythic tier in a year',
     howTo: [
       'Earn Health Points steadily across the year.',
-      'Cross 24,000 HP before 31 December.',
+      `Cross ${MYTHIC_HP.toLocaleString()} HP before 31 December.`,
     ],
     tip: 'Tier runs on the year total and resets 1 January, so a strong finish matters.',
     icon: '🏆', rarity: 'mythic', scope: 'individual',
-    earned: false, progress: 9840, target: 24000, unit: 'HP', heldByPct: 0.2,
+    // Read from TIERS, never retyped. This said 24,000 — the pre-simulation
+    // threshold that tiers.ts documents as removed — so a user crossing 24,000
+    // would have been handed a MYTHIC badge while sitting in Rare.
+    earned: false, progress: 0, target: MYTHIC_HP, unit: 'HP', heldByPct: 0.2,
   }),
   B({
-    id: 'i-ghost', pillar: 'heart', name: 'Ghost Runner',
+    id: 'i-ghost', metric: 'streak_days', pillar: 'heart', name: 'Ghost Runner',
     flavour: 'A full year. You are why the leaderboard has a scroll bar.',
     requirement: '365-day streak',
     howTo: ['Hit your goal every day for a year.'],
@@ -560,20 +608,20 @@ export const BADGES: Badge[] = [
     earned: false, progress: 12, target: 365, unit: 'days', heldByPct: 0.1,
   }),
   B({
-    id: 'i-kilo', pillar: 'heart', name: 'Kilo Club',
+    id: 'i-kilo', metric: 'km_total', pillar: 'heart', name: 'Kilo Club',
     flavour: 'A thousand kilometres. Bengaluru to Mumbai. Twice-ish.',
-    requirement: '1,000 km lifetime',
+    requirement: '5,000 km lifetime',
     howTo: ['Accumulate 1,000km across your whole time on StepRank.'],
     icon: '🏔️', rarity: 'mythic', scope: 'individual',
-    earned: false, progress: 61, target: 1000, unit: 'km', heldByPct: 0.3,
+    earned: false, progress: 61, target: 5000, unit: 'km', heldByPct: 0.3,
   }),
   B({
-    id: 's-century', pillar: 'soul', name: 'Hundred Plates',
+    id: 's-century', metric: 'meals_total', pillar: 'soul', name: 'Hundred Plates',
     flavour: 'One hundred meals. You have quietly changed how you eat.',
-    requirement: 'Log 100 meals',
+    requirement: 'Log 400 meals',
     howTo: ['Photograph one hundred meals.'],
     icon: '🏵️', rarity: 'mythic', scope: 'individual',
-    earned: false, progress: 11, target: 100, unit: 'meals', heldByPct: 0.4,
+    earned: false, progress: 11, target: 400, unit: 'meals', heldByPct: 0.4,
   }),
 
   // ═══════════════════════ ACTIVITIES · ROOKIE ═══════════════════════
@@ -583,7 +631,7 @@ export const BADGES: Badge[] = [
   // activities.ts and the health advice behind them.
 
   B({
-    id: 'a-walk1', pillar: 'heart', name: 'First Loop',
+    id: 'a-walk1', metric: 'activity_count', pillar: 'heart', name: 'First Loop',
     flavour: 'One recorded walk. The whole thing starts here.',
     requirement: 'Record 1 walk',
     howTo: ['Session tab → Walk → Start.'],
@@ -591,7 +639,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '15 Jan 2026', progress: 1, target: 1, unit: 'walk', heldByPct: 88,
   }),
   B({
-    id: 'a-yoga1', pillar: 'heart', name: 'First Mat',
+    id: 'a-yoga1', metric: 'activity_count', pillar: 'heart', name: 'First Mat',
     flavour: 'Turns out breathing is a skill.',
     requirement: 'Complete 1 yoga session',
     howTo: ['Record a session and tag it Yoga. Needs heart rate to verify.'],
@@ -599,7 +647,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '25 Jan 2026', progress: 1, target: 1, unit: 'session', heldByPct: 41,
   }),
   B({
-    id: 'a-zumba1', pillar: 'heart', name: 'Two Left Feet',
+    id: 'a-zumba1', metric: 'activity_count', pillar: 'heart', name: 'Two Left Feet',
     flavour: 'Nobody was watching. Probably.',
     requirement: 'Complete 1 dance class',
     howTo: ['Record a session and tag it Zumba or Dance.'],
@@ -607,7 +655,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'class', heldByPct: 33,
   }),
   B({
-    id: 'a-strength1', pillar: 'heart', name: 'First Rep',
+    id: 'a-strength1', metric: 'activity_count', pillar: 'heart', name: 'First Rep',
     flavour: 'You picked something heavy up and put it down again.',
     requirement: 'Complete 1 strength session',
     howTo: ['Record a session tagged Strength, with heart rate on.'],
@@ -615,7 +663,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'session', heldByPct: 38,
   }),
   B({
-    id: 'a-swim1', pillar: 'heart', name: 'First Length',
+    id: 'a-swim1', metric: 'activity_count', pillar: 'heart', name: 'First Length',
     flavour: 'No steps, all effort. The watch understands.',
     requirement: 'Complete 1 swim',
     howTo: ['Record a swim on a water-resistant watch.'],
@@ -624,7 +672,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'swim', heldByPct: 29,
   }),
   B({
-    id: 'a-cycle1', pillar: 'heart', name: 'Two Wheels',
+    id: 'a-cycle1', metric: 'activity_count', pillar: 'heart', name: 'Two Wheels',
     flavour: 'Same city, different speed.',
     requirement: 'Record 1 ride',
     howTo: ['Session tab → Cycle → Start. GPS verifies the distance.'],
@@ -632,7 +680,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'ride', heldByPct: 35,
   }),
   B({
-    id: 'a-5k', pillar: 'heart', name: 'Five Alive',
+    id: 'a-5k', metric: 'activity_count', pillar: 'heart', name: 'Five Alive',
     flavour: 'The distance everyone remembers finishing first.',
     requirement: 'Finish a 5K',
     howTo: ['Cover 5km in one recorded session.'],
@@ -643,7 +691,7 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ ACTIVITIES · LADDERS ═══════════════════════
 
   B({
-    id: 'a-yoga10', pillar: 'heart', name: 'Bendy',
+    id: 'a-yoga10', metric: 'activity_count', pillar: 'heart', name: 'Bendy',
     flavour: 'Ten sessions in and you can reach your toes again.',
     requirement: 'Complete 10 yoga sessions',
     howTo: ['Record ten sessions tagged Yoga.'],
@@ -651,7 +699,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 6, target: 10, unit: 'sessions', heldByPct: 19,
   }),
   B({
-    id: 'a-10k', pillar: 'heart', name: 'Ten K',
+    id: 'a-10k', metric: 'activity_count', pillar: 'heart', name: 'Ten K',
     flavour: 'Ten kilometres. Your legs have opinions now.',
     requirement: 'Finish a 10K',
     howTo: ['Cover 10km in one recorded session.'],
@@ -659,7 +707,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '15 Mar 2026', progress: 1, target: 1, unit: 'race', heldByPct: 28,
   }),
   B({
-    id: 'a-swim', pillar: 'heart', name: 'Amphibian',
+    id: 'a-swim', metric: 'activity_count', pillar: 'heart', name: 'Amphibian',
     flavour: 'Fifteen swims. Chlorine is a personality now.',
     requirement: 'Complete 15 swims',
     howTo: ['Record fifteen swim sessions.'],
@@ -667,31 +715,31 @@ export const BADGES: Badge[] = [
     earned: false, progress: 3, target: 15, unit: 'swims', heldByPct: 11,
   }),
   B({
-    id: 'a-15k', pillar: 'heart', name: 'Fifteen',
+    id: 'a-15k', metric: 'activity_count', pillar: 'heart', name: 'Fifteen',
     flavour: 'The awkward distance nobody brags about. Respect.',
     requirement: 'Finish a 15K',
     howTo: ['Cover 15km in one recorded session.'],
-    icon: '🏃', rarity: 'regular', scope: 'individual',
+    icon: '🏃', rarity: 'epic', scope: 'individual',
     earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 12,
   }),
   B({
-    id: 'a-yoga50', pillar: 'heart', name: 'Still Water',
+    id: 'a-yoga50', metric: 'activity_count', pillar: 'heart', name: 'Still Water',
     flavour: 'Fifty sessions. The calm is doing something.',
     requirement: 'Complete 50 yoga sessions',
     howTo: ['Record fifty sessions tagged Yoga.'],
     icon: '🕉️', rarity: 'rare', scope: 'individual',
-    earned: false, progress: 6, target: 50, unit: 'sessions', heldByPct: 5,
+    earned: false, progress: 6, target: 30, unit: 'sessions', heldByPct: 5,
   }),
   B({
-    id: 'a-zumba20', pillar: 'heart', name: 'Found The Beat',
+    id: 'a-zumba20', metric: 'activity_count', pillar: 'heart', name: 'Found The Beat',
     flavour: 'Twenty classes. You are now the one at the front.',
     requirement: 'Complete 20 dance classes',
     howTo: ['Record twenty sessions tagged Zumba or Dance.'],
     icon: '🕺', rarity: 'rare', scope: 'individual',
-    earned: false, progress: 0, target: 20, unit: 'classes', heldByPct: 7,
+    earned: false, progress: 0, target: 12, unit: 'classes', heldByPct: 7,
   }),
   B({
-    id: 'a-strength', pillar: 'heart', name: 'Iron Habit',
+    id: 'a-strength', metric: 'activity_count', pillar: 'heart', name: 'Iron Habit',
     flavour: 'Twice a week, every week. Boring and effective.',
     requirement: 'Complete 24 strength sessions',
     howTo: ['Record 24 strength sessions — roughly twice a week for three months.'],
@@ -699,7 +747,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 9, target: 24, unit: 'sessions', heldByPct: 8,
   }),
   B({
-    id: 'a-half', pillar: 'heart', name: 'Twenty One',
+    id: 'a-half', metric: 'activity_count', pillar: 'heart', name: 'Twenty One',
     flavour: '21.1km. Half the glory, most of the training.',
     requirement: 'Finish a half marathon',
     howTo: ['Cover 21.1km in one recorded session or registered race.'],
@@ -707,7 +755,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 6,
   }),
   B({
-    id: 'a-allround', pillar: 'heart', name: 'All-Rounder',
+    id: 'a-allround', metric: 'activity_types_month', pillar: 'heart', name: 'All-Rounder',
     flavour: 'Yoga, dance, weights, water, road. Nothing skipped.',
     requirement: 'Log 5 different activity types in one month',
     howTo: ['Record five different activity types inside one calendar month.'],
@@ -715,7 +763,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 3, target: 5, unit: 'types', heldByPct: 4,
   }),
   B({
-    id: 'a-marathon', pillar: 'heart', name: 'Forty Two',
+    id: 'a-marathon', metric: 'activity_count', pillar: 'heart', name: 'Forty Two',
     flavour: 'You found out what is at the end of yourself.',
     requirement: 'Finish a marathon',
     howTo: ['Complete a full 42.2km marathon as a registered event.'],
@@ -724,7 +772,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 2,
   }),
   B({
-    id: 'a-tri', pillar: 'heart', name: 'Three Disciplines',
+    id: 'a-tri', metric: 'activity_count', pillar: 'heart', name: 'Three Disciplines',
     flavour: 'Swim, ride, run. In that order, ideally.',
     requirement: 'Finish a triathlon',
     howTo: ['Complete a registered triathlon.'],
@@ -732,7 +780,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'race', heldByPct: 1,
   }),
   B({
-    id: 'a-ironman', pillar: 'heart', name: 'Ironman',
+    id: 'a-ironman', metric: 'activity_count', pillar: 'heart', name: 'Ironman',
     flavour: 'There is no flavour text adequate to this.',
     requirement: 'Finish an Ironman',
     howTo: ['Complete a registered full-distance Ironman.'],
@@ -744,7 +792,7 @@ export const BADGES: Badge[] = [
   // Can only be earned with other people — this is the recruiting surface.
 
   B({
-    id: 'c-hello', pillar: 'all', name: 'Hello, Neighbour',
+    id: 'c-hello', metric: 'community', pillar: 'all', name: 'Hello, Neighbour',
     flavour: 'Four people on your street also wake up at 6am.',
     requirement: 'Join or create a clan',
     howTo: [
@@ -756,7 +804,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '16 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 58,
   }),
   B({
-    id: 'c-firstclap', pillar: 'all', name: 'Standing Ovation',
+    id: 'c-firstclap', metric: 'community', pillar: 'all', name: 'Standing Ovation',
     flavour: 'You cheered somebody on. It mattered more than you think.',
     requirement: 'Give your first kudos',
     howTo: ['Tap the clap on any clanmate\'s day.'],
@@ -764,7 +812,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '17 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 52,
   }),
   B({
-    id: 'c-firstfriend', pillar: 'all', name: 'Familiar Face',
+    id: 'c-firstfriend', metric: 'community', pillar: 'all', name: 'Familiar Face',
     flavour: 'One person who will notice if you stop.',
     requirement: 'Link your first friend',
     howTo: ['Profile → Friends → send or accept a link.'],
@@ -773,7 +821,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 47,
   }),
   B({
-    id: 'c-plusone', pillar: 'all', name: 'Plus One',
+    id: 'c-plusone', metric: 'community', pillar: 'all', name: 'Plus One',
     flavour: 'You brought somebody. The clan grew because of you.',
     requirement: 'Invite one person who joins',
     howTo: [
@@ -784,7 +832,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '24 Jan 2026', progress: 1, target: 1, unit: '', heldByPct: 34,
   }),
   B({
-    id: 'ca-park1', pillar: 'heart', name: 'Park Life',
+    id: 'ca-park1', metric: 'community', pillar: 'heart', name: 'Park Life',
     flavour: 'Turns out walking is better with company.',
     requirement: 'Join 1 clan park walk',
     howTo: ['Check in at a clan park-walk event using the geofenced check-in.'],
@@ -795,7 +843,7 @@ export const BADGES: Badge[] = [
   // ═══════════════════════ COMMUNITY · LADDERS ═══════════════════════
 
   B({
-    id: 'c-together', pillar: 'heart', name: 'Better Together',
+    id: 'c-together', metric: 'community', pillar: 'heart', name: 'Better Together',
     flavour: 'One session where somebody else was suffering next to you.',
     requirement: 'Complete a co-workout',
     howTo: ['Record a session that overlaps with a clanmate\'s, at the same time.'],
@@ -803,7 +851,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '3 Feb 2026', progress: 1, target: 1, unit: '', heldByPct: 26,
   }),
   B({
-    id: 'c-rsvp', pillar: 'all', name: 'On The List',
+    id: 'c-rsvp', metric: 'community', pillar: 'all', name: 'On The List',
     flavour: 'You showed up to a thing you said you would show up to.',
     requirement: 'Check in at a clan event',
     howTo: ['Attend a clan event and check in while inside the geofence.'],
@@ -811,7 +859,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 19,
   }),
   B({
-    id: 'c-recruiter', pillar: 'all', name: 'Recruiter',
+    id: 'c-recruiter', metric: 'community', pillar: 'all', name: 'Recruiter',
     flavour: 'Five people are here because of you.',
     requirement: '5 successful invites',
     howTo: ['Get five people to join using your invite code.'],
@@ -819,7 +867,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 2, target: 5, unit: 'invites', heldByPct: 14,
   }),
   B({
-    id: 'ca-ally', pillar: 'all', name: 'Good Neighbours',
+    id: 'ca-ally', metric: 'community', pillar: 'all', name: 'Good Neighbours',
     flavour: 'Two clans, one park, no turf war.',
     requirement: 'Attend an event open to nearby clans',
     howTo: ['Check in at any event whose audience is set to Nearby.'],
@@ -827,7 +875,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: 'event', heldByPct: 14,
   }),
   B({
-    id: 'ca-yogagroup', pillar: 'heart', name: 'Om Collective',
+    id: 'ca-yogagroup', metric: 'community', pillar: 'heart', name: 'Om Collective',
     flavour: 'A clan that breathes together.',
     requirement: 'Join 10 clan yoga sessions',
     howTo: ['Check in at ten clan yoga events.'],
@@ -835,7 +883,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 2, target: 10, unit: 'sessions', heldByPct: 13,
   }),
   B({
-    id: 'c-streak7', pillar: 'all', name: 'Chain Gang',
+    id: 'c-streak7', metric: 'community', pillar: 'all', name: 'Chain Gang',
     flavour: 'Your clan held its streak a full week.',
     requirement: 'Clan streak of 7 days',
     howTo: ['Keep 60% of your clan hitting goal, seven days running.'],
@@ -844,7 +892,7 @@ export const BADGES: Badge[] = [
     earned: true, earnedOn: '20 Feb 2026', progress: 7, target: 7, unit: 'days', heldByPct: 8,
   }),
   B({
-    id: 'c-pack', pillar: 'heart', name: 'Pack Animal',
+    id: 'c-pack', metric: 'community', pillar: 'heart', name: 'Pack Animal',
     flavour: 'Ten sessions with your people. The dog would be proud.',
     requirement: '10 co-workouts',
     howTo: ['Complete ten sessions overlapping with clanmates.'],
@@ -852,31 +900,35 @@ export const BADGES: Badge[] = [
     earned: false, progress: 6, target: 10, unit: 'sessions', heldByPct: 9,
   }),
   B({
-    id: 'c-host', pillar: 'all', name: 'The Organiser',
+    id: 'c-host', metric: 'community', pillar: 'all', name: 'The Organiser',
     flavour: 'You created the event. Somebody has to.',
-    requirement: 'Host 3 clan events',
-    howTo: ['Create and run three clan events. Needs admin or owner.'],
+    requirement: 'Host or co-host 3 clan events',
+    howTo: [
+      'Help run three clan events — creating them, or co-hosting one an admin created.',
+      'Co-hosting counts because a plain member cannot create events, and a badge',
+      'nobody without a role can ever earn is a locked box, not a goal.',
+    ],
     icon: '📅', rarity: 'rare', scope: 'community',
     earned: false, progress: 1, target: 3, unit: 'events', heldByPct: 6,
   }),
   B({
-    id: 'c-anchor', pillar: 'all', name: 'The Anchor',
-    flavour: 'You hit goal on 20 days your clan kept its streak.',
+    id: 'c-anchor', metric: 'community', pillar: 'all', name: 'The Anchor',
+    flavour: 'You hit goal on the days your clan kept its streak.',
     requirement: 'Contribute to 20 clan streak days',
     howTo: ['Hit your own goal on twenty days that your clan also held its streak.'],
     icon: '⚓', rarity: 'rare', scope: 'community',
-    earned: false, progress: 13, target: 20, unit: 'days', heldByPct: 5,
+    earned: true, earnedOn: '2 Aug 2026', progress: 12, target: 12, unit: 'days', heldByPct: 5,
   }),
   B({
-    id: 'ca-park25', pillar: 'heart', name: 'Regular Fixture',
+    id: 'ca-park25', metric: 'community', pillar: 'heart', name: 'Regular Fixture',
     flavour: 'The others notice when you are not there.',
     requirement: 'Join 25 clan park walks',
     howTo: ['Check in at twenty-five clan park walks.'],
     icon: '🌳', rarity: 'rare', scope: 'community',
-    earned: false, progress: 8, target: 25, unit: 'walks', heldByPct: 9,
+    earned: false, progress: 8, target: 12, unit: 'walks', heldByPct: 9,
   }),
   B({
-    id: 'ca-sunrise', pillar: 'heart', name: 'Sunrise Club',
+    id: 'ca-sunrise', metric: 'community', pillar: 'heart', name: 'Sunrise Club',
     flavour: 'Cubbon Park at 6am hits different.',
     requirement: 'Join 10 clan events before 7am',
     howTo: ['Check in at ten clan events that start before 7am.'],
@@ -884,16 +936,16 @@ export const BADGES: Badge[] = [
     earned: false, progress: 4, target: 10, unit: 'events', heldByPct: 6,
   }),
   B({
-    id: 'c-fullclan', pillar: 'all', name: 'Full House Rules',
+    id: 'c-fullclan', metric: 'community', pillar: 'all', name: 'Full House Rules',
     flavour: 'Fifty members. That is the cap, and you filled it.',
     requirement: 'Be in a clan that reaches 50',
     howTo: ['Belong to a clan that fills all fifty seats.'],
     tip: 'Fifty is the hard cap — it keeps big clans from winning on size alone.',
     icon: '🔵', rarity: 'rare', scope: 'community',
-    earned: false, progress: 38, target: 50, unit: 'members', heldByPct: 4,
+    earned: false, progress: 38, target: 30, unit: 'members', heldByPct: 4,
   }),
   B({
-    id: 'c-streak30', pillar: 'all', name: 'Unbreakable',
+    id: 'c-streak30', metric: 'community', pillar: 'all', name: 'Unbreakable',
     flavour: 'Thirty days. Your clan became a machine.',
     requirement: 'Clan streak of 30 days',
     howTo: ['Hold the 60% clan streak for thirty consecutive days.'],
@@ -901,7 +953,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 23, target: 30, unit: 'days', heldByPct: 2,
   }),
   B({
-    id: 'c-champion', pillar: 'all', name: 'Clan Champions',
+    id: 'c-champion', metric: 'community', pillar: 'all', name: 'Clan Champions',
     flavour: 'Your clan finished first. Everyone ate.',
     requirement: 'Win a monthly clan title',
     howTo: ['Top the clan leaderboard at the end of a month.'],
@@ -909,7 +961,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 1,
   }),
   B({
-    id: 'c-founder', pillar: 'all', name: 'Founding Member',
+    id: 'c-founder', metric: 'community', pillar: 'all', name: 'Founding Member',
     flavour: 'You built a clan that filled every seat.',
     requirement: 'Create a clan that hits 50 members',
     howTo: ['Create a clan and grow it to the fifty-member cap.'],
@@ -917,7 +969,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 22, target: 50, unit: 'members', heldByPct: 1.2,
   }),
   B({
-    id: 'ca-relay', pillar: 'heart', name: 'Relay Team',
+    id: 'ca-relay', metric: 'community', pillar: 'heart', name: 'Relay Team',
     flavour: 'Five of you, one race, matching shirts optional.',
     requirement: '5 clanmates finish the same race',
     howTo: ['Get five clan members to finish the same registered race.'],
@@ -925,7 +977,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 2, target: 5, unit: 'members', heldByPct: 3,
   }),
   B({
-    id: 'c-marathonday', pillar: 'heart', name: 'Mass Start',
+    id: 'c-marathonday', metric: 'community', pillar: 'heart', name: 'Mass Start',
     flavour: 'Twenty people, one start line, one morning.',
     requirement: '20+ check-ins at one event',
     howTo: ['Host or attend a clan event with twenty or more check-ins.'],
@@ -933,7 +985,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 9, target: 20, unit: 'people', heldByPct: 0.9,
   }),
   B({
-    id: 'c-streak100', pillar: 'all', name: 'Dynasty',
+    id: 'c-streak100', metric: 'community', pillar: 'all', name: 'Dynasty',
     flavour: 'One hundred days. Your clan is now a local institution.',
     requirement: 'Clan streak of 100 days',
     howTo: ['Hold the clan streak for one hundred consecutive days.'],
@@ -941,7 +993,7 @@ export const BADGES: Badge[] = [
     earned: false, progress: 23, target: 100, unit: 'days', heldByPct: 0.2,
   }),
   B({
-    id: 'c-citywide', pillar: 'all', name: 'City Wide',
+    id: 'c-citywide', metric: 'community', pillar: 'all', name: 'City Wide',
     flavour: 'Your clan topped the whole city. All four zones.',
     requirement: 'Rank #1 clan in Bengaluru',
     howTo: ['Finish a month as the top clan across every zone.'],
@@ -1070,4 +1122,93 @@ function earnedTime(b: Badge): number {
   if (!b.earnedOn) return 0;
   const t = Date.parse(b.earnedOn);
   return Number.isNaN(t) ? 0 : t;
+}
+
+// ══════════════════════ EVALUATING A BADGE ══════════════════════
+
+/**
+ * Everything a year of behaviour produces that a badge might measure.
+ *
+ * One object, so a badge is scored against a single snapshot rather than
+ * against whatever the caller happened to have to hand. The simulation builds
+ * one from a simulated year; the app builds one from the mock data. Same
+ * evaluator, so what the app displays and what the simulation asserts cannot
+ * disagree — which is exactly how they drifted before.
+ */
+export interface YearStats {
+  /** Best single day's step count. */
+  stepsBestDay: number;
+  /** Longest run of consecutive days at goal or logged rest. */
+  streakDays: number;
+  /** Most active days inside any one calendar month. */
+  activeDaysBestMonth: number;
+  kmTotal: number;
+  /** Best 7-day distance. */
+  kmBestWeek: number;
+  mealsTotal: number;
+  /** Longest run of consecutive days with a meal logged. */
+  mealDaysStreak: number;
+  /** Nights inside the longest consistent-bedtime run. */
+  nightsConsistent: number;
+  restDaysTotal: number;
+  /** Longest run of days that scored in all three pillars. */
+  allPillarStreak: number;
+  /** Completed sessions per activity kind, keyed by the badge's own id prefix. */
+  activityCounts: Record<string, number>;
+  /** Distinct activity kinds inside any one month. */
+  activityTypesBestMonth: number;
+  yearHp: number;
+}
+
+/**
+ * How far along a badge is, given a year.
+ *
+ * Returns `null` for badges this cannot judge — community ones, which depend on
+ * other people, and 'manual' ones, which measure something the app does not
+ * track. A null is not a zero: the caller keeps whatever was authored for those
+ * rather than silently reporting no progress.
+ */
+export function badgeProgress(badge: Badge, y: YearStats): number | null {
+  switch (badge.metric) {
+    case 'steps_best_day':        return y.stepsBestDay;
+    case 'streak_days':           return y.streakDays;
+    case 'active_days_month':     return y.activeDaysBestMonth;
+    case 'km_total':              return Math.round(y.kmTotal);
+    case 'km_week':               return Math.round(y.kmBestWeek);
+    case 'meals_total':           return y.mealsTotal;
+    case 'meal_days_streak':      return y.mealDaysStreak;
+    case 'nights_consistent':     return y.nightsConsistent;
+    case 'rest_days_total':       return y.restDaysTotal;
+    case 'all_pillar_streak':     return y.allPillarStreak;
+    case 'activity_types_month':  return y.activityTypesBestMonth;
+    case 'year_hp':               return y.yearHp;
+    case 'activity_count':        return y.activityCounts[badge.id] ?? 0;
+    // A one-off act is earned as soon as the user has done anything at all —
+    // connecting a watch, picking a nickname, logging one meal.
+    case 'once':                  return y.activeDaysBestMonth > 0 ? 1 : 0;
+    case 'community':
+    case 'manual':                return null;
+  }
+}
+
+/** Badges a year earns, by rarity. Community and manual ones are excluded. */
+export function evaluateBadges(y: YearStats): {
+  earned: Badge[];
+  byRarity: Record<BadgeRarity, { earned: number; judgeable: number }>;
+} {
+  const byRarity = Object.fromEntries(
+    RARITY_ORDER.map((r) => [r, { earned: 0, judgeable: 0 }])
+  ) as Record<BadgeRarity, { earned: number; judgeable: number }>;
+
+  const earned: Badge[] = [];
+  for (const b of BADGES) {
+    const p = badgeProgress(b, y);
+    if (p === null) continue;
+    byRarity[b.rarity].judgeable += 1;
+    if (p >= b.target) {
+      byRarity[b.rarity].earned += 1;
+      earned.push(b);
+    }
+  }
+  return { earned, byRarity };
 }

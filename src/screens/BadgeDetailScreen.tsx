@@ -5,7 +5,8 @@ import { ScreenContainer } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
-import { RARITY, badgeById } from '../data/badges';
+import { RARITY } from '../data/badges';
+import { myBadgeById } from '../data/mockData';
 import { POINTS } from '../data/points';
 import { Fill } from '../components/Fill';
 import { TodayStackParamList } from '../navigation/types';
@@ -44,7 +45,7 @@ function useStyles() {
 export default function BadgeDetailScreen({ route }: Props) {
   const c = useTheme();
   const styles = useStyles();
-  const badge = badgeById(route.params.badgeId);
+  const badge = myBadgeById(route.params.badgeId);
 
   // Defensive: a bad ID should say so, not render an empty screen.
   if (!badge) {

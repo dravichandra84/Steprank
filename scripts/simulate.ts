@@ -34,6 +34,8 @@ import {
   scoreMonth,
   scoreYear,
   type MonthScore,
+  streakDays,
+  mindPoints,
 } from '../src/data/scoring';
 import { TIERS, tierFor } from '../src/data/tiers';
 import { multiplierFor } from '../src/data/multiplier';
@@ -41,8 +43,14 @@ import {
   ACTIVITIES, MONTHLY_BONUS_CEILING, ENDURANCE_KINDS, allowanceFor,
   type ActivityKind,
 } from '../src/data/activities';
-import { BADGE_BONUS_HP } from '../src/data/badges';
-import { monthMomentum } from '../src/data/mockData';
+import {
+  BADGES,
+  BADGE_BONUS_HP,
+  RARITY_ORDER,
+  YearStats,
+  evaluateBadges,
+} from '../src/data/badges';
+import { LIFETIME_STATS, MY_BADGES, monthMomentum } from '../src/data/mockData';
 import { coachNudge } from '../src/data/coach';
 
 // ── helpers ────────────────────────────────────────────────────────────────
@@ -73,8 +81,10 @@ interface Archetype {
   baseSteps: number;
   /** +/- variation as a fraction of baseSteps. */
   variance: number;
-  /** Probability a given day is active at all. */
+  /** Probability a WEEKDAY is active. */
   activeChance: number;
+  /** Probability a weekend day is active. Defaults to activeChance. */
+  weekendChance?: number;
   /** Bedtime consistency 0-100. */
   sleepConsistency: number;
   /** Probability of logging each of the 2 daily meals. */
@@ -83,36 +93,40 @@ interface Archetype {
   monthlyActivities: Partial<Record<ActivityKind, number>>;
   /** Verified clan-event check-ins per month. */
   clanEventsPerMonth: number;
-  /** Badges earned across the year, by rarity. */
-  badgesEarned: Partial<Record<keyof typeof BADGE_BONUS_HP, number>>;
 }
 
 const ARCHETYPES: Archetype[] = [
   {
     name: 'Casual',
     birthYear: 1990, heightCm: 170, weightKg: 72,
-    baseSteps: 5000, variance: 0.4, activeChance: 0.5,
-    sleepConsistency: 45, mealChance: 0.15,
-    monthlyActivities: {}, clanEventsPerMonth: 0,
-    badgesEarned: { rookie: 12, regular: 2 },
+    // ── WHAT "CASUAL" MEANS ───────────────────────────────────────────────
+    // Someone who skips a few days and most weekends, but who DOES reach
+    // their target on the days they turn out. The old figures — 5,000 steps
+    // ± 40% against an 8,571 target — peaked at 7,000, which meant this
+    // archetype never hit its goal once in 365 days. Every goal-gated badge
+    // was therefore unreachable for the user the app calls Casual, including
+    // the ROOKIE badge "hit your daily goal once".
+    baseSteps: 8900, variance: 0.3, activeChance: 0.80, weekendChance: 0.20,
+    sleepConsistency: 68, mealChance: 0.45,
+    // A year is long enough to try a few things, even casually.
+    monthlyActivities: { yoga: 3, strength: 2, park_walk: 2, zumba: 1, swim: 1, ride: 1 },
+    clanEventsPerMonth: 1,
   },
   {
     name: 'Committed',
     birthYear: 1990, heightCm: 175, weightKg: 74,
     baseSteps: 10000, variance: 0.25, activeChance: 0.85,
     sleepConsistency: 75, mealChance: 0.6,
-    monthlyActivities: { yoga: 4, strength: 4, run_5k: 1 },
+    monthlyActivities: { yoga: 4, strength: 4, run_5k: 1, swim: 2, zumba: 1, ride: 1, park_walk: 2 },
     clanEventsPerMonth: 2,
-    badgesEarned: { rookie: 26, regular: 16, rare: 6 },
   },
   {
     name: 'Athlete',
     birthYear: 1994, heightCm: 178, weightKg: 70,
     baseSteps: 25000, variance: 0.3, activeChance: 0.93,
     sleepConsistency: 85, mealChance: 0.8,
-    monthlyActivities: { run_10k: 3, strength: 6, swim: 4, run_5k: 4 },
+    monthlyActivities: { run_10k: 3, strength: 6, swim: 4, run_5k: 4, yoga: 4, zumba: 1, ride: 2, park_walk: 2, run_15k: 1, half_marathon: 1 },
     clanEventsPerMonth: 4,
-    badgesEarned: { rookie: 28, regular: 22, rare: 15, epic: 5 },
   },
   {
     name: 'Professional',
@@ -124,9 +138,9 @@ const ARCHETYPES: Archetype[] = [
     monthlyActivities: {
       run_10k: 3, run_15k: 2, half_marathon: 2,
       marathon: 1, strength: 8, swim: 8, ride: 6,
+      yoga: 4, zumba: 1, park_walk: 2, run_5k: 4, triathlon: 1, ironman: 1,
     },
     clanEventsPerMonth: 6,
-    badgesEarned: { rookie: 28, regular: 23, rare: 20, epic: 13, mythic: 6 },
   },
 ];
 
@@ -143,6 +157,35 @@ interface YearResult {
   activeDays: number;
   longestStreak: number;
   bonusSplit: { activity: number; badge: number; clan: number };
+  badges: ReturnType<typeof evaluateBadges>;
+}
+
+/**
+ * A year of an archetype's activities, keyed by the badge ids that count them.
+ *
+ * Badges name an activity ladder by id (`a-yoga10`, `a-strength`), so this maps
+ * the archetype's monthly plan onto those ids rather than making the evaluator
+ * know about archetypes.
+ */
+function activityCountsFor(a: Archetype): Record<string, number> {
+  const per = (k: string) => (a.monthlyActivities as Record<string, number>)[k] ?? 0;
+  const yoga = per('yoga') * 12;
+  const strength = per('strength') * 12;
+  const swim = per('swim') * 12;
+  const zumba = per('zumba') * 12;
+  const ride = per('ride') * 12;
+  const walks = per('park_walk') * 12 + 120; // everyday walks, not just clan ones
+
+  return {
+    'a-walk1': walks, 'a-yoga1': yoga, 'a-zumba1': zumba, 'a-strength1': strength,
+    'a-swim1': swim, 'a-cycle1': ride,
+    'a-yoga10': yoga, 'a-yoga50': yoga, 'a-zumba20': zumba,
+    'a-strength': strength, 'a-swim': swim,
+    'a-5k': per('run_5k') * 12, 'a-10k': per('run_10k') * 12,
+    'a-15k': per('run_15k') * 12, 'a-half': per('half_marathon') * 12,
+    'a-marathon': per('marathon') * 12, 'a-tri': per('triathlon') * 12,
+    'a-ironman': per('ironman') * 12,
+  };
 }
 
 function simulate(a: Archetype, seed = 42): YearResult {
@@ -167,28 +210,52 @@ function simulate(a: Archetype, seed = 42): YearResult {
   // Clan events: +20% of a target day each, verified check-in.
   const clanBonus = Math.round(a.clanEventsPerMonth * PERFECT_DAY * 0.2);
 
-  // Badges are one-time grants, spread evenly across the year.
-  const totalBadgeHp = Object.entries(a.badgesEarned).reduce(
-    (sum, [rarity, n]) => sum + (n ?? 0) * BADGE_BONUS_HP[rarity as keyof typeof BADGE_BONUS_HP],
-    0
-  );
-  const badgePerMonth = Math.round(totalBadgeHp / 12);
-
   const months: MonthScore[] = [];
   const allDays: number[] = [];
   let cappedDays = 0;
   let activeDays = 0;
-  let streak = 0;
-  let longestStreak = 0;
+
+  // What the year produces, in the shape badges are judged against. Collected
+  // as we go so the badge outcome is a RESULT of the simulated behaviour
+  // rather than a number typed into the archetype — which is what it was.
+  const dayFlags: { hitGoal: boolean; isRestDay: boolean }[] = [];
+  let dayOfWeek = 0;
+  const monthlyActiveCounts: number[] = [];
+  let stepsBestDay = 0;
+  let stepsTotal = 0;
+  let mealsTotal = 0;
+  let restDaysTotal = 0;
+  let mealDayRun = 0;
+  let mealDaysStreak = 0;
+  let allPillarRun = 0;
+  let allPillarStreak = 0;
+  let nightsRun = 0;
+  let nightsConsistent = 0;
+
+  const monthInputs: { dailyTotals: number[]; activeDays: number }[] = [];
 
   for (let m = 0; m < 12; m++) {
     const dailyTotals: number[] = [];
     let monthActive = 0;
 
     for (let d = 0; d < DAYS_IN_MONTH[m]; d++) {
-      const isActive = rand() < a.activeChance;
+      // ── A WEEK HAS A SHAPE ──────────────────────────────────────────────
+      // This used to be a flat `rand() < activeChance` for every day, which
+      // scatters the gaps at random. Real weeks are structured, and "skips a
+      // few days and most weekends" is a pattern, not a coin flip — a random
+      // 65% produces clumps of three missed days where a real weekday-runner
+      // never misses three in a row. That difference is what decides whether
+      // a 7- or 14-day streak is reachable at all.
+      dayOfWeek = (dayOfWeek + 1) % 7;
+      const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
+      const chance = isWeekend ? a.weekendChance ?? a.activeChance : a.activeChance;
+      const isActive = rand() < chance;
+
+      // Occasional big day — a long walk, a day out. Real distributions have
+      // a tail; without one, no user ever reaches a "biggest day" badge.
+      const bigDay = isActive && rand() < 0.06;
       const steps = isActive
-        ? Math.round(a.baseSteps * (1 + (rand() - 0.5) * 2 * a.variance))
+        ? Math.round(a.baseSteps * (bigDay ? 1.7 : 1) * (1 + (rand() - 0.5) * 2 * a.variance))
         : Math.round(a.baseSteps * 0.15);
 
       const meals = (rand() < a.mealChance ? 1 : 0) + (rand() < a.mealChance ? 1 : 0);
@@ -199,25 +266,76 @@ function simulate(a: Archetype, seed = 42): YearResult {
       allDays.push(day.total);
       if (day.capped) cappedDays++;
 
-      if (isActive) {
-        monthActive++; activeDays++; streak++;
-        longestStreak = Math.max(longestStreak, streak);
-      } else {
-        streak = 0;
-      }
-    }
+      // A day counts toward a streak when it reached the target, not merely
+      // when it was "active" — the old loop used activity, which is why a
+      // Casual who never once hit goal still showed a 7-day streak.
+      const hitGoal = steps >= target.steps;
+      // An inactive day is taken as a deliberate rest day. streakDays() bridges
+      // one and breaks on two, so this cannot inflate a run indefinitely.
+      dayFlags.push({ hitGoal, isRestDay: !isActive });
 
-    months.push(
+      stepsBestDay = Math.max(stepsBestDay, steps);
+      stepsTotal += steps;
+      mealsTotal += meals;
+      if (!isActive) restDaysTotal++;
+
+      mealDayRun = meals > 0 ? mealDayRun + 1 : 0;
+      mealDaysStreak = Math.max(mealDaysStreak, mealDayRun);
+
+      allPillarRun = day.heart > 0 && day.mind > 0 && day.soul > 0 ? allPillarRun + 1 : 0;
+      allPillarStreak = Math.max(allPillarStreak, allPillarRun);
+
+      // 60 is the app's own 'steady' bar, the same number Today shows.
+      nightsRun = sleep >= 60 ? nightsRun + 1 : 0;
+      nightsConsistent = Math.max(nightsConsistent, nightsRun);
+
+      if (isActive) { monthActive++; activeDays++; }
+    }
+    monthlyActiveCounts.push(monthActive);
+
+    monthInputs.push({ dailyTotals, activeDays: monthActive });
+  }
+
+  const longestStreak = streakDays(dayFlags);
+
+  // ── Two passes, because one badge depends on the year total ─────────────
+  // `i-mythic` is scored on year HP, and badge HP feeds the year. So score the
+  // year once without badge grants, evaluate against that, then score again
+  // with the grants included.
+  const scoreAll = (badgePerMonth: number) =>
+    monthInputs.map((mi) =>
       scoreMonth({
-        dailyTotals,
-        activeDays: monthActive,
-        streakDays: Math.min(streak || monthActive, 28),
+        dailyTotals: mi.dailyTotals,
+        activeDays: mi.activeDays,
+        streakDays: Math.min(longestStreak, 28),
         activityBonusHp: activityBonus,
         badgeBonusHp: badgePerMonth,
         clanBonusHp: clanBonus,
       })
     );
-  }
+
+  const baseYear = scoreYear(scoreAll(0));
+
+  const yearStats: YearStats = {
+    stepsBestDay,
+    streakDays: longestStreak,
+    activeDaysBestMonth: Math.max(...monthlyActiveCounts),
+    kmTotal: stepsTotal * 0.0007,
+    kmBestWeek: (stepsTotal * 0.0007 / 365) * 7,
+    mealsTotal,
+    mealDaysStreak,
+    nightsConsistent,
+    restDaysTotal,
+    allPillarStreak,
+    activityCounts: activityCountsFor(a),
+    activityTypesBestMonth: Object.keys(a.monthlyActivities).length,
+    yearHp: baseYear,
+  };
+
+  const badges = evaluateBadges(yearStats);
+  const totalBadgeHp = badges.earned.reduce((sum, b) => sum + BADGE_BONUS_HP[b.rarity], 0);
+  const badgePerMonth = Math.round(totalBadgeHp / 12);
+  months.push(...scoreAll(badgePerMonth));
 
   const sorted = [...allDays].sort((x, y) => x - y);
   return {
@@ -235,6 +353,7 @@ function simulate(a: Archetype, seed = 42): YearResult {
       badge: badgePerMonth * 12,
       clan: clanBonus * 12,
     },
+    badges,
   };
 }
 
@@ -437,10 +556,121 @@ console.log('='.repeat(78) + '\n');
 // renders, and a coach that stops recommending rest just looks quieter.
 // ══════════════════════════════════════════════════════════════════════════
 
+const checks: { label: string; pass: boolean; detail: string }[] = [];
+
+// ══════════════════════════════════════════════════════════════════════════
+// BADGES EARNED, BY ARCHETYPE
+//
+// These counts are RESULTS now, not settings. The archetype used to declare
+// `badgesEarned: { rookie: 12, regular: 2 }` and the simulation simply believed
+// it, so "a casual user reaches most of Rare" could never be checked. Each
+// badge is evaluated against the year the loop above actually produced.
+//
+// Community and 'manual' badges are excluded — they depend on other people, or
+// on something the app does not measure — so the denominators below are the
+// judgeable ones, not the full 95.
+// ══════════════════════════════════════════════════════════════════════════
+
+console.log('\n' + '='.repeat(78));
+console.log('BADGES EARNED (judgeable only)\n');
+console.log('  ' + pad('', 14) + RARITY_ORDER.map((r) => pad(r, 10)).join(''));
+for (const r of results) {
+  const row = RARITY_ORDER.map((k) => {
+    const g = r.badges.byRarity[k];
+    return pad(`${g.earned}/${g.judgeable}`, 10);
+  }).join('');
+  console.log('  ' + pad(r.name, 14) + row);
+}
+
+const casualBadges = results.find((x) => x.name === 'Casual')!.badges.byRarity;
+const share = (k: keyof typeof casualBadges) =>
+  casualBadges[k].judgeable === 0 ? 1 : casualBadges[k].earned / casualBadges[k].judgeable;
+
+checks.push({
+  // Not 100%: the one miss is "finish a 5K", and never entering a race is a
+  // choice a casual user is entitled to make, not a wall the ladder puts up.
+  label: 'Casual clears nearly all rookie',
+  pass: share('rookie') >= 0.95,
+  detail: `${casualBadges.rookie.earned}/${casualBadges.rookie.judgeable}`,
+});
+checks.push({
+  label: 'Casual clears most regular',
+  pass: share('regular') >= 0.8,
+  detail: `${casualBadges.regular.earned}/${casualBadges.regular.judgeable}`,
+});
+checks.push({
+  label: 'Casual clears most rare',
+  pass: share('rare') >= 0.7,
+  detail: `${casualBadges.rare.earned}/${casualBadges.rare.judgeable}`,
+});
+checks.push({
+  label: 'Casual gets a few epic',
+  pass: casualBadges.epic.earned >= 1 && casualBadges.epic.earned <= 6,
+  detail: `${casualBadges.epic.earned}/${casualBadges.epic.judgeable}`,
+});
+checks.push({
+  label: 'Casual reaches no mythic',
+  pass: casualBadges.mythic.earned === 0,
+  detail: `${casualBadges.mythic.earned}/${casualBadges.mythic.judgeable}`,
+});
+checks.push({
+  label: 'Casual still lands in Rare',
+  pass: tierFor(casual.yearTotal).key === 'rare',
+  detail: `${fmt(casual.yearTotal)} HP -> ${tierFor(casual.yearTotal).name}`,
+});
+
+if (process.env.BADGE_DEBUG) {
+  const cas = results.find((x) => x.name === 'Casual')!;
+  const got = new Set(cas.badges.earned.map((b) => b.id));
+  for (const r of RARITY_ORDER) {
+    const missed = BADGES.filter(
+      (b) => b.rarity === r && b.metric !== 'community' && b.metric !== 'manual' && !got.has(b.id)
+    );
+    const won = BADGES.filter((b) => b.rarity === r && got.has(b.id));
+    console.log(`\n${r.toUpperCase()}  missed: ` + (missed.map((b) => `${b.id}(${b.target}${b.unit})`).join(' ') || 'none'));
+    if (r === 'mythic' || r === 'epic') console.log(`${r.toUpperCase()}  won:    ` + won.map((b) => b.id).join(' '));
+  }
+}
+
+// ── Badge derivation ──────────────────────────────────────────────────────
+// The two that visibly disagreed with the app before progress was derived.
+{
+  const over = MY_BADGES.filter((b) => !b.earned && b.progress > b.target);
+  checks.push({
+    label: 'No badge overshoots its target',
+    pass: over.length === 0,
+    detail: over.length ? over.map((b) => b.id).join(', ') : 'none',
+  });
+
+  const century = MY_BADGES.find((b) => b.id === 'i-century')!;
+  checks.push({
+    label: 'Distance badge matches lifetime',
+    pass: century.earned === LIFETIME_STATS.totalDistanceKm >= century.target,
+    detail: `${LIFETIME_STATS.totalDistanceKm} km lifetime, badge ${century.progress}/${century.target}`,
+  });
+}
+
+// ── Naps ──────────────────────────────────────────────────────────────────
+// Naps add to Mind, but can never push the pillar past its own budget, and
+// never score by duration. See NAP_POINTS.
+{
+  const perfect = mindPoints(100, 0);
+  const withNaps = mindPoints(100, 3);
+  checks.push({
+    label: 'Naps never exceed the Mind budget',
+    pass: perfect === 20 && withNaps === 20,
+    detail: `perfect night ${perfect}, plus 3 naps ${withNaps}`,
+  });
+  checks.push({
+    label: 'Naps add on a poor night',
+    pass: mindPoints(0, 2) === 4 && mindPoints(0, 9) === 4,
+    detail: `2 naps ${mindPoints(0, 2)}, 9 naps ${mindPoints(0, 9)} (capped)`,
+  });
+}
+
 console.log('\n' + '='.repeat(78));
 console.log('MOMENTUM & COACH INVARIANTS\n');
 
-const checks: { label: string; pass: boolean; detail: string }[] = [];
 
 // 1. Pace is calendar-independent. A 16-day month and a 31-day month running at
 //    the SAME points per day must read 0%, not -48%. This is the whole reason

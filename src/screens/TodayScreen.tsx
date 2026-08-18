@@ -36,7 +36,8 @@ import { MealCard } from '../components/MealCard';
 import { BadgeGrid } from '../components/BadgeGrid';
 import { BadgeCelebration } from '../components/BadgeCelebration';
 import { FillOpacity, fillDelay } from '../components/Fill';
-import { BADGES, BADGE_STATS, Badge, RARITY, RARITY_ORDER, unseenEarnedBadges } from '../data/badges';
+import { Badge, RARITY, RARITY_ORDER } from '../data/badges';
+import { MY_BADGES, MY_BADGE_STATS, myUnseenEarnedBadges } from '../data/mockData';
 import { CoachCard } from '../components/CoachCard';
 import { daysUntilMonthReset } from '../data/tiers';
 import { dailyTargetFor, ageFromBirthYear } from '../data/ageTargets';
@@ -119,7 +120,7 @@ export default function TodayScreen() {
   // of 29 popups is not a celebration. The rest are marked seen silently, so
   // from the next badge onward the queue holds exactly the one that just
   // crossed its target.
-  const pending = unseenEarnedBadges(profile?.seenBadgeIds);
+  const pending = myUnseenEarnedBadges(profile?.seenBadgeIds);
   const [celebrating, setCelebrating] = useState<Badge | null>(null);
   const celebrated = useRef(false);
 
@@ -136,7 +137,7 @@ export default function TodayScreen() {
     setCelebrating(pending[0]);
     // Everything unseen is recorded now rather than on dismiss — otherwise
     // closing the app mid-celebration would replay the same badge forever.
-    updateProfile({ seenBadgeIds: BADGES.filter((b) => b.earned).map((b) => b.id) });
+    updateProfile({ seenBadgeIds: MY_BADGES.filter((b) => b.earned).map((b) => b.id) });
   }, [profile, pending, updateProfile]);
 
 
@@ -424,12 +425,12 @@ export default function TodayScreen() {
         <Collapsible
           icon="🎖️"
           title="Badges"
-          value={`${BADGE_STATS.earned}/${BADGE_STATS.total}`}
+          value={`${MY_BADGE_STATS.earned}/${MY_BADGE_STATS.total}`}
           accent={c.hype}
         >
           <View style={{ gap: spacing.lg }}>
             {RARITY_ORDER.map((rarity) => {
-              const group = BADGES.filter((b) => b.rarity === rarity);
+              const group = MY_BADGES.filter((b) => b.rarity === rarity);
               if (group.length === 0) return null;
               const earned = group.filter((b) => b.earned).length;
               return (

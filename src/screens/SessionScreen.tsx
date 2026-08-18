@@ -15,7 +15,6 @@ import {
   MEAL_DAILY_CAP,
   MEAL_RULES,
   MEAL_TOTALS,
-  POINTS_RULES,
   SESSIONS,
   SESSION_TOTALS,
   VITALS,
@@ -351,19 +350,9 @@ export default function SessionScreen() {
           </Text>
         </Collapsible>
 
-        <Collapsible
-          icon="📜"
-          eyebrow="RULES"
-          title="How points work"
-          accent={c.textDim}
-        >
-          {POINTS_RULES.map((r) => (
-            <View key={r} style={styles.ruleRow}>
-              <Text style={styles.ruleDot}>•</Text>
-              <Text style={styles.ruleText}>{r}</Text>
-            </View>
-          ))}
-        </Collapsible>
+        {/* "How points work" moved to Settings → About. This screen is where
+            you start a workout; policy copy sitting between your meals and
+            your history was the wrong place to read it. */}
 
         <Collapsible
           icon="📋"
