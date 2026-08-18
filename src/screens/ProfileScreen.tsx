@@ -18,6 +18,7 @@ import {
   MY_TIER,
   MY_TIER_PROGRESS,
   PERSONAL_RECORDS,
+  SESSION_TOTALS,
   STAT_RANGE_LABELS,
   StatRange,
   YEAR_HP,
@@ -26,7 +27,7 @@ import {
 } from '../data/mockData';
 import { Collapsible } from '../components/Collapsible';
 import { RewardPicker } from '../components/RewardPicker';
-import { Fill, fillDelay } from '../components/Fill';
+import { Fill, FillColumn, fillDelay } from '../components/Fill';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { TIERS, daysUntilTierReset } from '../data/tiers';
 import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
@@ -69,6 +70,11 @@ const RANGES: StatRange[] = ['month', 'year', 'all'];
  * ───────────────────────────────────────────────────────────────────────
  */
 
+/** A month's tier, from the one place tiers are defined. */
+function monthTier(m: { tier: string }) {
+  return TIERS.find((t) => t.key === m.tier)!;
+}
+
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
 const LAYOUT = LinearTransition.duration(220);
 
@@ -83,6 +89,17 @@ export default function ProfileScreen({ navigation }: Props) {
   const styles = useStyles();
   const { profile } = useApp();
   const [range, setRange] = useState<StatRange>('month');
+  const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
+  // Explanatory copy you read once. Dismissed for the session, so the screen
+  // gets quieter the more familiar you are with it.
+  const [showProgressHelp, setShowProgressHelp] = useState(true);
+
+  // Oldest-left, so the chart reads the way a year does. MONTH_HISTORY is
+  // newest-first because the old list rendered in that order.
+  const chartMonths = [...MONTH_HISTORY].reverse();
+  const monthMax = Math.max(...MONTH_HISTORY.map((m) => m.hp));
+  const shownMonth =
+    chartMonths.find((m) => m.month === selectedMonth) ?? chartMonths[chartMonths.length - 1];
 
   const stats = statsFor(range);
 
@@ -256,7 +273,25 @@ export default function ProfileScreen({ navigation }: Props) {
           year against the next tier instead, which is the real target, and
           becomes a true YoY the moment a second year exists. */}
       <SectionTitle>Progress</SectionTitle>
-      <Card>
+
+      {/* Explanatory copy, dismissible. It is worth saying once — the three
+          bars are measured against three different things, which is not
+          guessable — and worth never saying again after that. A screen that
+          keeps explaining itself to someone who already understands it is just
+          clutter with good intentions. */}
+      {showProgressHelp && (
+        <View style={styles.helpCard}>
+          <Text style={styles.helpText}>
+            Each bar has its own yardstick: today against a full day, the month against your best
+            month so far, the year against your next tier.
+          </Text>
+          <TouchableOpacity onPress={() => setShowProgressHelp(false)}>
+            <Text style={styles.helpDismiss}>Got it</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <Card style={{ marginTop: spacing.sm }}>
         {PROGRESS_BARS.map((b, i) => (
           <View key={b.label} style={styles.progressRow}>
             <View style={styles.progressTop}>
@@ -269,6 +304,33 @@ export default function ProfileScreen({ navigation }: Props) {
             <Text style={styles.progressSub}>{b.sub}</Text>
           </View>
         ))}
+
+        {/* Workouts this month. These were two stat tiles on the Session
+            screen, where they sat alone as monthly figures on a page about
+            starting a session and reading today. They belong with the rest of
+            the month, and they are labelled as session-only because that is
+            exactly what they count — steps outside a recorded session earn
+            Health Points but not these. */}
+        <View style={styles.sessionRow}>
+          <View style={styles.sessionCell}>
+            <Text style={[styles.sessionValue, { color: c.accent }]}>
+              {SESSION_TOTALS.thisMonthSessions}
+            </Text>
+            <Text style={styles.sessionLabel}>workouts</Text>
+          </View>
+          <View style={styles.sessionCell}>
+            <Text style={[styles.sessionValue, { color: c.accent }]}>
+              {SESSION_TOTALS.thisMonthActiveMinutes}
+            </Text>
+            <Text style={styles.sessionLabel}>active minutes</Text>
+          </View>
+          <View style={styles.sessionCell}>
+            <Text style={[styles.sessionValue, { color: c.accent }]}>
+              {SESSION_TOTALS.thisMonthPoints}
+            </Text>
+            <Text style={styles.sessionLabel}>session points</Text>
+          </View>
+        </View>
 
         {/* Where the points came from, over the chosen range. Same three
             pillars the Today rings and the leaderboard use — one vocabulary. */}
@@ -301,56 +363,78 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
       </Card>
 
-      {/* ── REWARD ───────────────────────────────────────────────────────
-          Promoted out of a collapsible at the bottom of the screen.
+      {/* ── MONTH BY MONTH ───────────────────────────────────────────────
+          A chart, not a list.
 
-          It was the last of three collapsed rows under "private tools", which
-          put the one genuinely aspirational thing on the page below a weight
-          log. It sits under records and progress now: you've seen what you've
-          done and how you're going, and this is what it's for. */}
+          This was eight full-width rows — label, bar, number, tier icon —
+          which reads as a table you parse row by row, when the question it
+          exists to answer is "is the line going up". Columns answer that at a
+          glance in a third of the height, and the detail moves to a tap:
+          select a month and the strip above tells you everything the row used
+          to. It also stops eight five-digit numbers competing with each other,
+          which is what made the list hard to read in the first place. */}
+      <SectionTitle>Month by month</SectionTitle>
+      <Card>
+        <View style={styles.chartHead}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.chartValue}>
+              {shownMonth.hp.toLocaleString()}
+              <Text style={styles.chartUnit}> HP</Text>
+            </Text>
+            <Text style={styles.chartCaption}>
+              {shownMonth.label} · {shownMonth.days} days
+              {shownMonth.improvedOnPrev ? ' · faster per day than the month before' : ''}
+            </Text>
+          </View>
+          <View style={[styles.chartTier, { borderColor: monthTier(shownMonth).color + '77' }]}>
+            <Text style={styles.chartTierIcon}>{monthTier(shownMonth).icon}</Text>
+            <Text style={[styles.chartTierName, { color: monthTier(shownMonth).color }]}>
+              {monthTier(shownMonth).name}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.chartRow}>
+          {chartMonths.map((h, idx) => {
+            const tier = monthTier(h);
+            const on = shownMonth.month === h.month;
+            return (
+              <TouchableOpacity
+                key={h.month}
+                style={styles.chartCol}
+                activeOpacity={0.7}
+                onPress={() => setSelectedMonth(selectedMonth === h.month ? null : h.month)}
+              >
+                <View style={styles.chartTrack}>
+                  <FillColumn
+                    progress={h.hp / monthMax}
+                    color={tier.color}
+                    style={[styles.chartBar, !on && { opacity: 0.4 }]}
+                    minPct={4}
+                    delay={fillDelay(idx)}
+                  />
+                </View>
+                <Text style={[styles.chartLabel, on && { color: tier.color }]}>{h.label}</Text>
+                {/* ▲ only. A month that didn't improve carries no mark. */}
+                <Text style={styles.chartMark}>{h.improvedOnPrev ? '▲' : ' '}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </Card>
+      <Text style={styles.footnote}>
+        ▲ marks a month that earned faster per day than the one before — the current month is
+        still part-way through, so it's compared by pace, not total. Tiers reset each January;
+        your lifetime total in the ledger never does.
+      </Text>
+
+      {/* ── REWARD ───────────────────────────────────────────────────────
+          Below the history on purpose: you have seen what you did and how the
+          year has gone, and this is what it is for. */}
       <SectionTitle>Your reward</SectionTitle>
       <Card style={[styles.rewardCard, { borderColor: MY_TIER.color + '55' }]}>
         <RewardPicker />
       </Card>
-
-      <SectionTitle>Month by month</SectionTitle>
-      <Card style={{ padding: 0 }}>
-        {MONTH_HISTORY.map((h, idx) => {
-          const tier = TIERS.find((t) => t.key === h.tier)!;
-          const max = Math.max(...MONTH_HISTORY.map((x) => x.hp));
-          return (
-            <View
-              key={h.month}
-              style={[styles.monthRow, idx !== MONTH_HISTORY.length - 1 && styles.monthRowBorder]}
-            >
-              <Text style={styles.monthLabel}>{h.label}</Text>
-              <View style={styles.monthTrack}>
-                <Fill
-                  progress={h.hp / max}
-                  color={tier.color}
-                  style={styles.monthFill}
-                  delay={fillDelay(idx)}
-                />
-              </View>
-              <Text style={styles.monthHp}>
-                {h.hp.toLocaleString()}
-                {/* Faster per day than the month before. Months that didn't
-                    improve carry no mark — there is no down arrow here. */}
-                {h.improvedOnPrev ? <Text style={styles.improved}> ▲</Text> : null}
-              </Text>
-              <Text style={styles.monthTier}>
-                {tier.icon}
-                {h.reachedTier ? <Text style={styles.reached}> ↑</Text> : null}
-              </Text>
-            </View>
-          );
-        })}
-      </Card>
-      <Text style={styles.footnote}>
-        ▲ marks a month that earned faster per day than the one before — the current month is
-        still part-way through, so it's compared by pace, not total. ↑ marks the month you first
-        reached that tier. Tiers reset each January; your lifetime total in the ledger never does.
-      </Text>
 
       {/* ── PRIVATE TOOLS ────────────────────────────────────────────────
           Collapsed by default. These are references you consult occasionally,
@@ -495,6 +579,50 @@ const makeStyles = (colors: Palette) =>
   pillarNum: { ...typography.captionBold, width: 58, textAlign: 'right' },
   pillarNote: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
   rewardCard: { borderWidth: 1 },
+  chartHead: { flexDirection: 'row', alignItems: 'flex-start', marginBottom: spacing.lg },
+  chartValue: { ...typography.display, fontSize: 30, color: colors.text },
+  chartUnit: { ...typography.h3, color: colors.textFaint },
+  chartCaption: { ...typography.tiny, color: colors.textDim, marginTop: 2 },
+  chartTier: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  chartTierIcon: { fontSize: 13 },
+  chartTierName: { ...typography.tiny },
+  chartRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 132 },
+  chartCol: { flex: 1, alignItems: 'center' },
+  chartTrack: { height: 96, width: '100%', justifyContent: 'flex-end' },
+  chartBar: { width: '100%', borderTopLeftRadius: radii.sm, borderTopRightRadius: radii.sm },
+  chartLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 6 },
+  chartMark: { ...typography.tiny, color: colors.primary, height: 13 },
+
+  sessionRow: {
+    flexDirection: 'row',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: spacing.md,
+    marginBottom: spacing.md,
+  },
+  sessionCell: { flex: 1, alignItems: 'center' },
+  sessionValue: { ...typography.h3 },
+  sessionLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+
+  helpCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: colors.surfaceHigh,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    marginTop: spacing.sm,
+  },
+  helpText: { ...typography.tiny, color: colors.textDim, flex: 1, lineHeight: 16 },
+  helpDismiss: { ...typography.tiny, color: colors.textFaint, paddingLeft: spacing.md },
+
   delta: {
     ...typography.tiny,
     color: colors.textFaint,

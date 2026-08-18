@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Avatar, Card, ProgressRing, ScreenContainer } from '../components/ui';
+import { Card, ProgressRing, ScreenContainer } from '../components/ui';
 import { Collapsible } from '../components/Collapsible';
 import { ChartScale, InteractiveChart } from '../components/InteractiveChart';
 import { radii, spacing, typography, words } from '../theme/theme';

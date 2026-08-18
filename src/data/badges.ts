@@ -85,6 +85,8 @@ export type BadgeMetric =
   | 'once'
   | 'steps_best_day'
   | 'streak_days'
+  /** Cumulative days at goal across the year, not consecutive. */
+  | 'goal_days_total'
   | 'active_days_month'
   | 'km_total'
   | 'km_week'
@@ -1007,37 +1009,188 @@ export const BADGES: Badge[] = [
     icon: '🌃', rarity: 'mythic', scope: 'community',
     earned: false, progress: 0, target: 1, unit: '', heldByPct: 0.05,
   }),
+  // ═══════════════════ CONSISTENCY & STREAKS ═══════════════════
+  // The ladder had holes: streaks jumped 30 → 365 with nothing between, the
+  // all-three-pillars run had exactly one rung, and there was no reward at all
+  // for cumulative consistency — only for unbroken runs. A ladder built solely
+  // on streaks punishes one bad week by resetting to zero, which is the moment
+  // it stops working for the people it most needs to keep.
+  //
+  // `goal_days_total` is the answer to that: it only ever goes up.
+
+  B({
+    id: 'k-week5', metric: 'streak_days', pillar: 'heart', name: 'Working Week',
+    flavour: 'Five in a row. The weekend is allowed to be a weekend.',
+    requirement: '5-day streak',
+    howTo: ['Hit your goal five days running.', 'A single rest day bridges the run rather than ending it.'],
+    tip: 'Rest days bridge a streak here. Two in a row is what ends it.',
+    icon: '📆', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 5, unit: 'days', heldByPct: 62,
+  }),
+  B({
+    id: 'k-ten', metric: 'streak_days', pillar: 'heart', name: 'Ten Straight',
+    flavour: 'Double figures. It is a habit now, not a plan.',
+    requirement: '10-day streak',
+    howTo: ['Keep the run going for ten days.'],
+    icon: '🔟', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 10, unit: 'days', heldByPct: 34,
+  }),
+  B({
+    id: 'k-three-weeks', metric: 'streak_days', pillar: 'heart', name: 'Three Weeks',
+    flavour: 'The length of time people claim it takes. They are wrong, but still.',
+    requirement: '21-day streak',
+    howTo: ['Keep the run going for three weeks.'],
+    icon: '🗓️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 21, unit: 'days', heldByPct: 11,
+  }),
+  B({
+    id: 'k-sixty', metric: 'streak_days', pillar: 'heart', name: 'Two Months',
+    flavour: 'Sixty days. You have stopped thinking about it.',
+    requirement: '60-day streak',
+    howTo: ['Keep the run going for two months.'],
+    icon: '🌗', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 0, target: 60, unit: 'days', heldByPct: 3,
+  }),
+  B({
+    id: 'k-hundred', metric: 'streak_days', pillar: 'heart', name: 'Triple Figures',
+    flavour: 'One hundred days. Most people never see this screen.',
+    requirement: '100-day streak',
+    howTo: ['Keep the run going for one hundred days.'],
+    icon: '💯', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 0, target: 100, unit: 'days', heldByPct: 0.6,
+  }),
+
+  B({
+    id: 'k-good10', metric: 'goal_days_total', pillar: 'heart', name: 'Ten Good Days',
+    flavour: 'Not in a row. Just ten days you turned up.',
+    requirement: '10 days at goal',
+    howTo: ['Reach your daily target on ten days, whenever they happen.'],
+    tip: 'These never reset. A bad week costs you nothing here.',
+    icon: '✅', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 10, unit: 'days', heldByPct: 70,
+  }),
+  B({
+    id: 'k-good40', metric: 'goal_days_total', pillar: 'heart', name: 'Forty Days',
+    flavour: 'Forty good days. Scattered how you like.',
+    requirement: '40 days at goal',
+    howTo: ['Reach your daily target on forty days across the year.'],
+    icon: '🎽', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 40, unit: 'days', heldByPct: 41,
+  }),
+  B({
+    id: 'k-good120', metric: 'goal_days_total', pillar: 'heart', name: 'Hundred And Twenty',
+    flavour: 'A third of the year, on your terms.',
+    requirement: '120 days at goal',
+    howTo: ['Reach your daily target on 120 days across the year.'],
+    icon: '🏅', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 120, unit: 'days', heldByPct: 14,
+  }),
+  B({
+    id: 'k-good250', metric: 'goal_days_total', pillar: 'heart', name: 'Most Of The Year',
+    flavour: 'Two hundred and fifty days. That is a life, not a challenge.',
+    requirement: '250 days at goal',
+    howTo: ['Reach your daily target on 250 days across the year.'],
+    icon: '👑', rarity: 'epic', scope: 'individual',
+    earned: false, progress: 0, target: 250, unit: 'days', heldByPct: 2,
+  }),
+
+  B({
+    id: 'k-triple3', metric: 'all_pillar_streak', pillar: 'all', name: 'Triple Threat',
+    flavour: 'Moved, slept, ate. Three days running.',
+    requirement: 'All three pillars, 3 days straight',
+    howTo: ['Score in Heart, Mind and Soul on the same day, three days in a row.'],
+    icon: '🎲', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 3, unit: 'days', heldByPct: 38,
+  }),
+  B({
+    id: 'k-triple14', metric: 'all_pillar_streak', pillar: 'all', name: 'Balanced Fortnight',
+    flavour: 'Two weeks where nothing got dropped.',
+    requirement: 'All three pillars, 14 days straight',
+    howTo: ['Score in all three pillars every day for a fortnight.'],
+    icon: '⚖️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 14, unit: 'days', heldByPct: 7,
+  }),
+
+  B({
+    id: 'k-night3', metric: 'nights_consistent', pillar: 'mind', name: 'Three Nights',
+    flavour: 'Three nights to bed at roughly the same hour. A start.',
+    requirement: '3 nights consistent bedtime',
+    howTo: ['Go to bed within your usual window three nights running.'],
+    tip: 'Consistency, never duration. A short night still counts if the hour was right.',
+    icon: '🕰️', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 3, unit: 'nights', heldByPct: 64,
+  }),
+  B({
+    id: 'k-night21', metric: 'nights_consistent', pillar: 'mind', name: 'Three Week Clock',
+    flavour: 'Your body knows what time it is now.',
+    requirement: '21 nights consistent bedtime',
+    howTo: ['Keep a steady bedtime for three weeks.'],
+    icon: '🌜', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 21, unit: 'nights', heldByPct: 9,
+  }),
+  B({
+    id: 'k-night90', metric: 'nights_consistent', pillar: 'mind', name: 'Season Of Sleep',
+    flavour: 'Ninety nights. The rarest kind of discipline.',
+    requirement: '90 nights consistent bedtime',
+    howTo: ['Keep a steady bedtime for three months.'],
+    icon: '🌌', rarity: 'mythic', scope: 'individual',
+    earned: false, progress: 0, target: 90, unit: 'nights', heldByPct: 0.4,
+  }),
+
+  B({
+    id: 'k-table7', metric: 'meal_days_streak', pillar: 'soul', name: 'Week At The Table',
+    flavour: 'Seven days of remembering to take the photo.',
+    requirement: 'Log a meal 7 days running',
+    howTo: ['Photograph at least one meal every day for a week.'],
+    icon: '🍲', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 7, unit: 'days', heldByPct: 29,
+  }),
+
+  B({
+    id: 'k-month12', metric: 'active_days_month', pillar: 'heart', name: 'Dozen Days',
+    flavour: 'Twelve active days in a month. Twice a week, near enough.',
+    requirement: '12 active days in a month',
+    howTo: ['Be active on twelve days inside one calendar month.'],
+    icon: '📊', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 12, unit: 'days', heldByPct: 58,
+  }),
+  B({
+    id: 'k-month15', metric: 'active_days_month', pillar: 'heart', name: 'Half The Month',
+    flavour: 'Half the days. The other half were also fine.',
+    requirement: '15 active days in a month',
+    howTo: ['Be active on fifteen days inside one calendar month.'],
+    icon: '🌓', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 15, unit: 'days', heldByPct: 44,
+  }),
+  B({
+    id: 'k-month22', metric: 'active_days_month', pillar: 'heart', name: 'Three In Four',
+    flavour: 'Twenty-two days. Most of a month, without a perfect one.',
+    requirement: '22 active days in a month',
+    howTo: ['Be active on twenty-two days inside one calendar month.'],
+    icon: '📈', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 22, unit: 'days', heldByPct: 12,
+  }),
+
+  B({
+    id: 'k-rest12', metric: 'rest_days_total', pillar: 'mind', name: 'Recovery Habit',
+    flavour: 'Twelve deliberate days off. Training, not slacking.',
+    requirement: 'Take 12 logged rest days',
+    howTo: ['Log twelve rest days across the year.'],
+    tip: 'Rest is the half of training that actually rebuilds you.',
+    icon: '🛋️', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 12, unit: 'days', heldByPct: 31,
+  }),
+  B({
+    id: 'k-rest30', metric: 'rest_days_total', pillar: 'mind', name: 'Knows When To Stop',
+    flavour: 'Thirty rest days. Harder than it sounds for some people.',
+    requirement: 'Take 30 logged rest days',
+    howTo: ['Log thirty rest days across the year.'],
+    icon: '🧘‍♂️', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 30, unit: 'days', heldByPct: 15,
+  }),
 ];
 
 export const RARITY_ORDER: BadgeRarity[] = ['rookie', 'regular', 'rare', 'epic', 'mythic'];
-
-export function badgesFor(scope: BadgeScope, rarity: BadgeRarity, pillar?: BadgePillar) {
-  return BADGES.filter(
-    (b) =>
-      b.scope === scope &&
-      b.rarity === rarity &&
-      (!pillar || b.pillar === pillar || b.pillar === 'all')
-  );
-}
-
-export function badgeById(id: string): Badge | undefined {
-  return BADGES.find((b) => b.id === id);
-}
-
-export function pillarStats(pillar: BadgePillar) {
-  const list = BADGES.filter((b) => b.pillar === pillar);
-  return { earned: list.filter((b) => b.earned).length, total: list.length };
-}
-
-export function scopeStats(scope: BadgeScope) {
-  const list = BADGES.filter((b) => b.scope === scope);
-  return { earned: list.filter((b) => b.earned).length, total: list.length };
-}
-
-export function rarityStats(rarity: BadgeRarity) {
-  const list = BADGES.filter((b) => b.rarity === rarity);
-  return { earned: list.filter((b) => b.earned).length, total: list.length };
-}
 
 /**
  * Bonus Health Points for earning a badge, by rarity.
@@ -1072,57 +1225,8 @@ export function badgeBonusHp(badge: Badge): number {
   return BADGE_BONUS_HP[badge.rarity];
 }
 
-/** Bonus HP already banked from earned badges. One-time each, never repeats. */
-export const EARNED_BADGE_HP = BADGES.filter((b) => b.earned).reduce(
-  (sum, b) => sum + badgeBonusHp(b),
-  0
-);
-
 /** Total on the table if every badge were earned — the size of the prize. */
 export const TOTAL_BADGE_HP = BADGES.reduce((sum, b) => sum + badgeBonusHp(b), 0);
-
-/**
- * The badges closest to completion — what to actually nudge someone toward.
- *
- * Only counts badges already STARTED. A 0%-progress Mythic badge is technically
- * "next" by some orderings but is useless as a suggestion; the point of this
- * list is "you are nearly there", which is only true if you have begun.
- */
-export function nextBadges(limit = 3): Badge[] {
-  return BADGES.filter((b) => !b.earned && b.progress > 0)
-    .sort((a, b) => b.progress / b.target - a.progress / a.target)
-    .slice(0, limit);
-}
-
-export const BADGE_STATS = {
-  earned: BADGES.filter((b) => b.earned).length,
-  total: BADGES.length,
-  /** Closest to completion — the one worth nudging someone toward. */
-  next: BADGES.filter((b) => !b.earned).sort(
-    (a, b) => b.progress / b.target - a.progress / a.target
-  )[0],
-};
-
-
-/**
- * Badges earned but not yet celebrated, newest first.
- *
- * ── HOW A FIRST RUN AVOIDS 29 POPUPS ──────────────────────────────────────
- * An existing profile has 29 earned badges and an empty `seen` list, so a
- * naive diff would queue 29 celebrations. A backlog is not a celebration, so
- * the caller shows only the FIRST of these and marks the rest seen silently.
- * From then on the list holds at most the one badge that actually just
- * crossed its target, which is the case this exists for.
- *
- * Sorted newest-first by `earnedOn` so the one badge that does get shown is
- * the most recent, not an arbitrary one.
- */
-export function unseenEarnedBadges(seen: string[] = []): Badge[] {
-  const seenSet = new Set(seen);
-  return BADGES.filter((b) => b.earned && !seenSet.has(b.id)).sort(
-    (a, b) => earnedTime(b) - earnedTime(a)
-  );
-}
 
 /** `'14 Jan 2026'` → a sortable number. Unparseable or missing sorts oldest. */
 function earnedTime(b: Badge): number {
@@ -1147,6 +1251,15 @@ export interface YearStats {
   stepsBestDay: number;
   /** Longest run of consecutive days at goal or logged rest. */
   streakDays: number;
+  /**
+   * Days at goal across the whole year.
+   *
+   * The counterpart to `streakDays`: consistency without the fragility. A
+   * streak punishes one bad week by resetting to zero, so a ladder built only
+   * on streaks stops rewarding someone the moment life interrupts them. This
+   * one only ever goes up.
+   */
+  goalDaysTotal: number;
   /** Most active days inside any one calendar month. */
   activeDaysBestMonth: number;
   kmTotal: number;
@@ -1179,6 +1292,7 @@ export function badgeProgress(badge: Badge, y: YearStats): number | null {
   switch (badge.metric) {
     case 'steps_best_day':        return y.stepsBestDay;
     case 'streak_days':           return y.streakDays;
+    case 'goal_days_total':       return y.goalDaysTotal;
     case 'active_days_month':     return y.activeDaysBestMonth;
     case 'km_total':              return Math.round(y.kmTotal);
     case 'km_week':               return Math.round(y.kmBestWeek);

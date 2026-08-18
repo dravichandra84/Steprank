@@ -26,14 +26,6 @@
 export const REACTIONS = ['👏', '🔥', '💪', '🎉'] as const;
 export type ReactionKey = (typeof REACTIONS)[number];
 
-/** What each one means, so the set stays intentional as it gets edited. */
-export const REACTION_MEANING: Record<ReactionKey, string> = {
-  '👏': 'showed up',
-  '🔥': 'on a run of it',
-  '💪': 'put the work in',
-  '🎉': 'finished the day',
-};
-
 /**
  * Reactions per person per day.
  *

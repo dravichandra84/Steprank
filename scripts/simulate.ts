@@ -224,6 +224,7 @@ function simulate(a: Archetype, seed = 42): YearResult {
   let stepsBestDay = 0;
   let stepsTotal = 0;
   let mealsTotal = 0;
+  let goalDaysTotal = 0;
   let restDaysTotal = 0;
   let mealDayRun = 0;
   let mealDaysStreak = 0;
@@ -274,6 +275,7 @@ function simulate(a: Archetype, seed = 42): YearResult {
       // one and breaks on two, so this cannot inflate a run indefinitely.
       dayFlags.push({ hitGoal, isRestDay: !isActive });
 
+      if (hitGoal) goalDaysTotal++;
       stepsBestDay = Math.max(stepsBestDay, steps);
       stepsTotal += steps;
       mealsTotal += meals;
@@ -319,6 +321,7 @@ function simulate(a: Archetype, seed = 42): YearResult {
   const yearStats: YearStats = {
     stepsBestDay,
     streakDays: longestStreak,
+    goalDaysTotal,
     activeDaysBestMonth: Math.max(...monthlyActiveCounts),
     kmTotal: stepsTotal * 0.0007,
     kmBestWeek: (stepsTotal * 0.0007 / 365) * 7,

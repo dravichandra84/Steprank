@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, StyleProp, Text, View, ViewStyle, TouchableOpacity, ScrollView } from 'react-native';
+import { StyleSheet, StyleProp, Text, View, ViewStyle, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
@@ -77,34 +77,6 @@ export function Avatar({ emoji, size = 40 }: { emoji: string; size?: number }) {
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
       <Text style={{ fontSize: size * 0.5 }}>{emoji}</Text>
-    </View>
-  );
-}
-
-export function SegmentedControl<T extends string>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { label: string; value: T }[];
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  const styles = useStyles();
-  return (
-    <View style={styles.segmented}>
-      {options.map((opt) => {
-        const active = opt.value === value;
-        return (
-          <TouchableOpacity
-            key={opt.value}
-            style={[styles.segmentItem, active && styles.segmentItemActive]}
-            onPress={() => onChange(opt.value)}
-          >
-            <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>{opt.label}</Text>
-          </TouchableOpacity>
-        );
-      })}
     </View>
   );
 }
@@ -255,16 +227,6 @@ export function StatTile({
 }
 
 /** Labelled divider used to mark promotion / demotion zones in a list. */
-export function ZoneDivider({ label, color }: { label: string; color: string }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.zoneDivider}>
-      <View style={[styles.zoneLine, { backgroundColor: color }]} />
-      <Text style={[styles.zoneLabel, { color }]}>{label}</Text>
-      <View style={[styles.zoneLine, { backgroundColor: color }]} />
-    </View>
-  );
-}
 
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { Card, Pill, ProgressRing, ScreenContainer, StatTile } from '../components/ui';
+import { Card, ProgressRing, ScreenContainer, StatTile } from '../components/ui';
 import { NoRoutePlaceholder, RoutePreview } from '../components/RoutePreview';
 import { MealCard } from '../components/MealCard';
 import { Collapsible, Reveal } from '../components/Collapsible';
@@ -17,12 +17,16 @@ import {
   MEAL_RULES,
   MEAL_TOTALS,
   MOCK_TODAY,
+  SLEEP,
+  fmtSleep,
   SESSIONS,
   SESSION_TOTALS,
   VITALS,
 } from '../data/mockData';
-import { DistanceCheck, FitnessVitals, SessionType, WorkoutSession } from '../types';
+import { DistanceCheck, FitnessVitals, SessionType } from '../types';
 import { DayActivity, DayEntry, recentDays } from '../data/dayLog';
+import { Fill } from '../components/Fill';
+import { NAP_DAILY_CAP, NAP_POINTS } from '../data/scoring';
 import { POINTS } from '../data/points';
 import { ACTIVITIES, ACTIVITY_ORDER, ActivityKind, allowanceFor } from '../data/activities';
 import { MY_AGE_BAND } from '../data/mockData';
@@ -277,25 +281,10 @@ export default function SessionScreen() {
         </Text>
       </Card>
 
-      <View style={styles.row}>
-        {/* "Session points", not "This month". This tile only counts points
-            from recorded workouts, but it was labelled "This month · 660
-            points" while the user's actual month total is 2,164 — a third
-            screen showing a fourth number for what looks like the same thing.
-            Sessions are a SUBSET of the month, and the label has to say so. */}
-        <StatTile
-          label="Session points"
-          value={`${SESSION_TOTALS.thisMonthPoints}`}
-          sub={`from ${SESSION_TOTALS.thisMonthSessions} workouts this month`}
-          accent={c.primary}
-        />
-        <StatTile
-          label="Active time"
-          value={`${SESSION_TOTALS.thisMonthActiveMinutes}`}
-          sub="minutes this month"
-          accent={c.text}
-        />
-      </View>
+      {/* Session points and active time moved to Profile, where they sit
+          beside the rest of the month. On this screen they were two monthly
+          figures stranded on a page about starting a workout and reading
+          today's history — a different question, and a different answer. */}
 
       <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
         <Collapsible
@@ -345,6 +334,84 @@ export default function SessionScreen() {
         {/* "How points work" moved to Settings → About. This screen is where
             you start a workout; policy copy sitting between your meals and
             your history was the wrong place to read it. */}
+
+        <Collapsible
+          icon={POINTS.mind.icon}
+          eyebrow="SLEEP"
+          title="Last night"
+          value={fmtSleep(SLEEP.lastNight.totalMinutes)}
+          accent={POINTS.mind.color}
+        >
+          <View style={styles.sleepRow}>
+            <View style={styles.sleepCell}>
+              <Text style={styles.sleepValue}>{fmtSleep(SLEEP.lastNight.totalMinutes)}</Text>
+              <Text style={styles.sleepLabel}>asleep</Text>
+            </View>
+            <View style={styles.sleepCell}>
+              <Text style={styles.sleepValue}>
+                {SLEEP.lastNight.bedtime}–{SLEEP.lastNight.wakeTime}
+              </Text>
+              <Text style={styles.sleepLabel}>in bed</Text>
+            </View>
+            <View style={styles.sleepCell}>
+              <Text style={[styles.sleepValue, { color: POINTS.mind.color }]}>
+                {SLEEP.consistencyScore}%
+              </Text>
+              <Text style={styles.sleepLabel}>steady</Text>
+            </View>
+          </View>
+
+          {/* Quality is shown, never scored. Deep and REM are what the watch
+              reports; they are here because a person is entitled to their own
+              measurements, not because they earn anything. */}
+          <View style={styles.qualityRow}>
+            {[
+              { label: 'Deep', mins: SLEEP.lastNight.deepMinutes ?? 0 },
+              { label: 'REM', mins: SLEEP.lastNight.remMinutes ?? 0 },
+              {
+                label: 'Light',
+                mins:
+                  SLEEP.lastNight.totalMinutes -
+                  (SLEEP.lastNight.deepMinutes ?? 0) -
+                  (SLEEP.lastNight.remMinutes ?? 0),
+              },
+            ].map((stage) => (
+              <View key={stage.label} style={{ flex: 1 }}>
+                <View style={styles.qualityTrack}>
+                  <Fill
+                    progress={stage.mins / Math.max(1, SLEEP.lastNight.totalMinutes)}
+                    color={POINTS.mind.color}
+                    style={styles.qualityFill}
+                  />
+                </View>
+                <Text style={styles.qualityLabel}>
+                  {stage.label} · {fmtSleep(stage.mins)}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          {SLEEP.naps.length > 0 && (
+            <View style={styles.napBlock}>
+              <Text style={styles.napHead}>NAPS TODAY</Text>
+              {SLEEP.naps.map((n) => (
+                <View key={n.start} style={styles.napRow}>
+                  <Text style={styles.napTime}>
+                    {n.start}–{n.end}
+                  </Text>
+                  <Text style={styles.napDur}>{fmtSleep(n.minutes)}</Text>
+                  <Text style={[styles.napPts, { color: POINTS.mind.color }]}>+{NAP_POINTS}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          <Text style={styles.sleepNote}>
+            Points come from a steady bedtime, never from how long you slept — a short night
+            costs you nothing. Naps add {NAP_POINTS} each, up to {NAP_DAILY_CAP} a day, and are
+            never scored by length either.
+          </Text>
+        </Collapsible>
 
         {/* ── HISTORY ───────────────────────────────────────────────────
             One collapsible per date rather than a flat list of workouts.
@@ -628,6 +695,32 @@ const makeStyles = (colors: Palette) =>
   mealTileIcon: { fontSize: 26 },
   mealTileLabel: { ...typography.bodyBold, color: colors.primary, marginTop: spacing.xs },
   mealTileSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+
+  sleepRow: { flexDirection: 'row', marginBottom: spacing.lg },
+  sleepCell: { flex: 1, alignItems: 'center' },
+  sleepValue: { ...typography.bodyBold, color: colors.text },
+  sleepLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  qualityRow: { flexDirection: 'row', gap: spacing.sm },
+  qualityTrack: {
+    height: 5,
+    borderRadius: radii.pill,
+    backgroundColor: colors.neutral,
+    overflow: 'hidden',
+  },
+  qualityFill: { height: '100%', borderRadius: radii.pill },
+  qualityLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 4 },
+  napBlock: {
+    marginTop: spacing.lg,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  napHead: { ...typography.tiny, color: colors.textFaint, letterSpacing: 1, marginBottom: spacing.sm },
+  napRow: { flexDirection: 'row', alignItems: 'center' },
+  napTime: { ...typography.caption, color: colors.text, flex: 1 },
+  napDur: { ...typography.caption, color: colors.textDim, marginRight: spacing.md },
+  napPts: { ...typography.captionBold },
+  sleepNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
 
   actRow: { flexDirection: 'row', alignItems: 'center' },
   actTime: { ...typography.tiny, color: colors.textFaint, width: 40 },

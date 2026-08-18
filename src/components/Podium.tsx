@@ -35,9 +35,6 @@ import { useTheme } from '../theme/ThemeContext';
 
 export const MEDALS = ['🥇', '🥈', '🥉'];
 
-/** Places that count as a podium finish. Used for the clan MVP rule too. */
-export const PODIUM_PLACES = 3;
-
 export interface PodiumEntry {
   id: string;
   emoji: string;

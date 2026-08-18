@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
-import { Avatar, Card, ProgressBar, ScreenContainer, SectionTitle } from '../components/ui';
+import { Avatar, Card, ScreenContainer, SectionTitle } from '../components/ui';
 import { Collapsible } from '../components/Collapsible';
 import { EventCard } from '../components/EventCard';
 import { LevelBackdrop } from '../components/LevelHeader';
@@ -314,17 +314,32 @@ export default function ClanScreen({ navigation }: Props) {
                       {m.monthHp} HP · {m.activeDays} active days
                       {totalReactions(tally) > 0 ? ` · ${totalReactions(tally)} reactions` : ''}
                     </Text>
-                    {/* Share of the clan's best contributor, so the bar is a
-                        comparison someone can act on rather than a raw number. */}
+
+                    {/* ── THE SPLIT, ON THE ROW ────────────────────────────
+                        This was hidden behind a tap, which meant the roster
+                        showed a total and nothing about where it came from.
+                        "Who contributes what" is the question a clan roster
+                        exists to answer, and a 2,600 built on movement is a
+                        different member from a 2,600 built on sleep and meals.
+
+                        One stacked bar rather than three: it shows the mix AND
+                        the size against the clan's best contributor in a single
+                        row, which three separate bars could not do without
+                        taking three times the height. */}
                     <View style={styles.memberTrack}>
-                      <Fill
-                        progress={m.monthHp / topHp}
-                        color={isMe ? c.primary : c.health}
-                        style={styles.memberFill}
-                        minPct={3}
-                        delay={fillDelay(i)}
-                      />
+                      {POINT_ORDER.map((k) => (
+                        <Fill
+                          key={k}
+                          progress={m[k] / topHp}
+                          color={POINTS[k].color}
+                          style={styles.memberSeg}
+                          delay={fillDelay(i)}
+                        />
+                      ))}
                     </View>
+                    <Text style={styles.memberSplit}>
+                      {POINT_ORDER.map((k) => `${POINTS[k].icon} ${m[k]}`).join('   ')}
+                    </Text>
                   </View>
                 </TouchableOpacity>
 
@@ -532,13 +547,15 @@ const makeStyles = (colors: Palette) =>
   friendsChevron: { ...typography.h3, color: colors.textFaint },
   memberNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   memberTrack: {
-    height: 4,
+    flexDirection: 'row',
+    height: 5,
     borderRadius: radii.pill,
     backgroundColor: colors.neutral,
     overflow: 'hidden',
     marginTop: 6,
   },
-  memberFill: { height: '100%', borderRadius: radii.pill },
+  memberSeg: { height: '100%' },
+  memberSplit: { ...typography.tiny, color: colors.textFaint, marginTop: 3 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   badgeDot: {
     minWidth: 20,

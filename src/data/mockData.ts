@@ -131,14 +131,6 @@ export const VITALS: FitnessVitals = {
   source: 'Apple Watch',
 };
 
-/** Rough VO2 max bands for context. Real bands vary by age and sex. */
-export function vo2Band(v: number): { label: string; color: string } {
-  if (v >= 50) return { label: 'Excellent', color: '#5CE1A0' };
-  if (v >= 43) return { label: 'Good', color: '#8BD98B' };
-  if (v >= 35) return { label: 'Above average', color: '#F5C542' };
-  if (v >= 28) return { label: 'Average', color: '#FFB86B' };
-  return { label: 'Below average', color: '#FF6B6B' };
-}
 
 // --- Streak ---
 const last7Days: StreakInfo['last7Days'] = [
@@ -228,30 +220,6 @@ export const MOVEMENT_TOTALS = (() => {
  * morning. There is one step source per day, and this is it.
  */
 export const TODAY_STEPS = MOVEMENT_TOTALS.total;
-
-/**
- * Sync model.
- *
- * The app reads health data on foreground (free, unthrottled) and registers a
- * daily-frequency background observer for continuity. It does NOT try to run a
- * job at exactly midnight — iOS won't guarantee that. The backend performs the
- * daily close at 00:00 IST from whatever has been uploaded, then holds a grace
- * window for late data (phone off, airplane mode, no signal) before locking
- * rankings. See PRODUCT-NOTES.md.
- */
-export const SYNC_STATUS = {
-  lastSyncedAt: '2026-08-16T21:42:00',
-  source: 'Apple Health',
-  /** Daily close, IST. */
-  closesAtHour: 0,
-  /** Late data still accepted until this hour the next morning. */
-  graceUntilHour: 3,
-};
-
-export function hoursUntilClose(now = new Date()): number {
-  const h = now.getHours();
-  return h === 0 ? 24 : 24 - h;
-}
 
 // --- GPS routes ---
 
@@ -575,6 +543,7 @@ export const MONTHS = (() => {
     let bestSteps = 0;
     let stepsTotal = 0;
     let mealsTotal = 0;
+    let goalDays = 0;
     let restDays = 0;
     let perfectDays = 0;
 
@@ -632,6 +601,7 @@ export const MONTHS = (() => {
       bestDay = Math.max(bestDay, day.total);
       bestSteps = Math.max(bestSteps, steps);
       stepsTotal += steps;
+      if (steps >= MY_DAILY_TARGET.steps) goalDays += 1;
       mealsTotal += mealsLogged;
       if (!active) restDays += 1;
       if (day.total >= MY_DAILY_TARGET.idealHealthPoints) perfectDays++;
@@ -675,6 +645,7 @@ export const MONTHS = (() => {
       bestSteps,
       stepsTotal,
       mealsTotal,
+      goalDays,
       restDays,
       perfectDays,
     };
@@ -966,14 +937,12 @@ export const ALL_CLANS: RankedCommunity[] = (RAW_CLANS as Omit<RankedCommunity, 
 /** Clans in the user's own zone, still ranked on clan points. */
 export const ZONE_COMMUNITIES: RankedCommunity[] = ALL_CLANS.filter((c) => c.zone === 'south');
 
-/** @deprecated Renamed — communities are the ranked thing. */
-export const ZONE_CIRCLES = ZONE_COMMUNITIES;
 /** @deprecated Renamed. */
 export type RankedCircle = RankedCommunity;
 
 /** The single community the user belongs to. */
 export const MY_COMMUNITY = ZONE_COMMUNITIES.find((c) => c.isMine)!;
-export const MY_COMMUNITY_RANK = ZONE_COMMUNITIES.findIndex((c) => c.isMine) + 1;
+
 /** Rank on the single all-clans board — the one the Clan tab headlines. */
 export const MY_CLAN_GLOBAL_RANK = ALL_CLANS.findIndex((c) => c.isMine) + 1;
 
@@ -1006,25 +975,6 @@ function buildVerifiedBoard(count: number, selfIndex: number, selfPoints: number
   entries.sort((a, b) => b.points - a.points);
   return entries;
 }
-
-export const VERIFIED_BOARDS: Record<Zone, Record<'monthly' | 'annual', VerifiedEntry[]>> = {
-  south: {
-    monthly: buildVerifiedBoard(48, 18, SESSION_TOTALS.thisMonthPoints),
-    annual: buildVerifiedBoard(48, 22, SESSION_TOTALS.thisMonthPoints * 7),
-  },
-  north: {
-    monthly: buildVerifiedBoard(36, 40, 120),
-    annual: buildVerifiedBoard(36, 40, 900),
-  },
-  east: {
-    monthly: buildVerifiedBoard(41, 40, 120),
-    annual: buildVerifiedBoard(41, 40, 900),
-  },
-  west: {
-    monthly: buildVerifiedBoard(33, 40, 120),
-    annual: buildVerifiedBoard(33, 40, 900),
-  },
-};
 
 // POINTS_RULES moved to data/scoring.ts — it is copy about the economy,
 // not mock data, and it now renders in Settings rather than on Session.
@@ -1118,6 +1068,7 @@ export const SLEEP: SleepSummary = {
     bedtime: '23:48',
     wakeTime: '06:40',
   },
+  naps: [{ start: '14:20', end: '15:05', minutes: 45 }],
   last7Nights: [
     { day: 'Mon', minutes: 431 },
     { day: 'Tue', minutes: 388 },
@@ -1170,14 +1121,6 @@ export const FRIENDS: Friend[] = [
 export const CO_WORKOUT_MAX_BUDDIES = 3;
 /** Proximity a session must hold for the pairing to be verifiable at all. */
 export const CO_WORKOUT_MAX_DISTANCE_M = 150;
-
-export const RECENT_CO_WORKOUT: CoWorkoutCheck = {
-  buddyId: 'f1',
-  buddyName: 'IronLotus',
-  overlapMinutes: 44,
-  maxDistanceApartM: 38,
-  confirmed: true,
-};
 
 // --- Consistency multiplier ---
 // The multiplier lives in data/multiplier.ts and is applied by scoreMonth. A
@@ -1280,8 +1223,6 @@ export const COMMUNITY_MEMBER_CAP = 50;
  * makes them the target of blame — the opposite of the intent.
  */
 export const CLAN_STREAK_THRESHOLD_PCT = 60;
-/** @deprecated Circles are gone; this is the clan streak threshold. */
-export const CIRCLE_STREAK_THRESHOLD_PCT = CLAN_STREAK_THRESHOLD_PCT;
 
 // --- Clan events ---
 /**
@@ -1454,19 +1395,6 @@ export const MONTHLY_REWARDS: RewardTier[] = [
       { id: 'r3a', label: 'Premium water bottle', detail: 'Insulated, engraved with your name', emoji: '💧' },
       { id: 'r3b', label: 'Running socks bundle', detail: 'Three pairs, proper ones', emoji: '🧦' },
       { id: 'r3c', label: 'Sports store voucher', detail: '₹2,000', emoji: '🎟️' },
-    ],
-  },
-];
-
-/** Circle prizes go to the whole group, which is the point. */
-export const CLAN_REWARDS: RewardTier[] = [
-  {
-    place: 1,
-    title: 'Top circle',
-    options: [
-      { id: 'cr1a', label: 'Group dinner, on us', detail: 'Up to 20 people at a partner restaurant', emoji: '🍽️' },
-      { id: 'cr1b', label: 'Race entries for the circle', detail: '10 entries to a Bengaluru run', emoji: '🏅' },
-      { id: 'cr1c', label: 'Circle kit', detail: 'Custom T-shirts for every member', emoji: '👕' },
     ],
   },
 ];
@@ -1649,14 +1577,6 @@ export function buildScore(): { pillars: PillarScore[]; total: number } {
 
   return { pillars: rows, total: day.total };
 }
-
-/** Today's full day score, including whether the daily cap trimmed anything. */
-export const TODAY_EFFORT = scoreDay({
-  steps: MOVEMENT_TOTALS.total,
-  target: MY_DAILY_TARGET,
-  sleepConsistency: SLEEP.consistencyScore,
-  mealsLogged: MEAL_TOTALS.todayCount,
-});
 
 /** Today's points keyed by pillar — what the rings on Today display. */
 export function todayPointsByPillar(): Record<Pillar, number> {
@@ -1871,11 +1791,6 @@ export function statsFor(range: StatRange): RangeStats {
   return RANGE_STATS[range];
 }
 
-
-
-/** @deprecated Renamed — no leagues or divisions any more. */
-export const SEASON_HISTORY = MONTH_HISTORY;
-
 // ══════════════════════ FRIENDS & FAMILY ══════════════════════
 
 /**
@@ -2023,6 +1938,7 @@ export const FRIEND_LINKS: FriendLink[] = [
 export const MY_YEAR_STATS: YearStats = {
   stepsBestDay: STEPPIEST.bestSteps,
   streakDays: STREAK.longest,
+  goalDaysTotal: MONTHS.reduce((n, m) => n + m.goalDays, 0),
   activeDaysBestMonth: Math.max(...MONTHS.map((m) => m.entry.days >= 28 ? m.perfectDays : 0)),
   kmTotal: LIFETIME_STATS.totalDistanceKm,
   // Best week, from the best month's pace. MONTH_SHAPE has no week grain.

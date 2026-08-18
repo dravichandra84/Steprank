@@ -150,8 +150,17 @@ export interface SleepNight {
   wakeTime: string;
 }
 
+/** A daytime sleep. Flat-scored — see NAP_POINTS in scoring.ts. */
+export interface SleepNap {
+  start: string;
+  end: string;
+  minutes: number;
+}
+
 export interface SleepSummary {
   lastNight: SleepNight;
+  /** Daytime sleeps today. Never scored by duration. */
+  naps: SleepNap[];
   last7Nights: { day: string; minutes: number }[];
   targetMinutes: number;
   avgMinutes: number;

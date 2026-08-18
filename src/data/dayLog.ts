@@ -286,7 +286,3 @@ function mealActivity(m: MealPost): DayActivity {
   };
 }
 
-/** Colour for a row, from the one place pillar colours are defined. */
-export function activityColor(a: DayActivity): string {
-  return POINTS[a.pillar].color;
-}
