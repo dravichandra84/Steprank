@@ -1212,7 +1212,15 @@ export const MY_CLAN_MEMBERS: CommunityMember[] = CLAN_ROSTER.map((m) => {
   };
 });
 
-export const MY_CLAN_RANK = 3;
+/**
+ * Rank among the clans in the user's own zone.
+ *
+ * Derived, not typed. This was the literal `3` — correct by luck at the time,
+ * and silently wrong the moment any clan's members or avgHp moved, since both
+ * feed `clanPoints` and `clanPoints` is what ZONE_COMMUNITIES sorts on. Same
+ * rule as everything else in this file: if you need a figure, derive it.
+ */
+export const MY_CLAN_RANK = ZONE_COMMUNITIES.findIndex((c) => c.isMine) + 1;
 
 
 export const COMMUNITY_MEMBER_CAP = 50;
@@ -1516,7 +1524,6 @@ export interface PillarScore {
   weight: number;
   /** Points this pillar actually contributes to today's Health Points total. */
   weighted: number;
-  color: string;
   icon: string;
 }
 
@@ -1550,7 +1557,6 @@ export function buildScore(): { pillars: PillarScore[]; total: number } {
       normalised: (day.heart / PILLAR_BUDGET.heart) * 100,
       weight: PILLAR_BUDGET.heart / PERFECT_DAY,
       weighted: day.heart,
-      color: POINTS.heart.color,
       icon: POINTS.heart.icon,
     },
     {
@@ -1560,7 +1566,6 @@ export function buildScore(): { pillars: PillarScore[]; total: number } {
       normalised: (day.mind / PILLAR_BUDGET.mind) * 100,
       weight: PILLAR_BUDGET.mind / PERFECT_DAY,
       weighted: day.mind,
-      color: POINTS.mind.color,
       icon: POINTS.mind.icon,
     },
     {
@@ -1570,7 +1575,6 @@ export function buildScore(): { pillars: PillarScore[]; total: number } {
       normalised: (day.soul / PILLAR_BUDGET.soul) * 100,
       weight: PILLAR_BUDGET.soul / PERFECT_DAY,
       weighted: day.soul,
-      color: POINTS.soul.color,
       icon: POINTS.soul.icon,
     },
   ];

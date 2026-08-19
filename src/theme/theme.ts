@@ -12,15 +12,6 @@ import { PALETTES } from './palettes';
  */
 export const colors = PALETTES.night;
 
-/** Per-pillar gradient pairs, for hero surfaces and badge art. */
-export const gradients = {
-  move: ['#00F5A0', '#00D9FF'],
-  sweat: ['#FF3D71', '#FF2E93'],
-  fuel: ['#FFB443', '#FF8A3D'],
-  reset: ['#9B7CFF', '#6C5CE7'],
-  hype: ['#FF2E93', '#9B7CFF'],
-} as const;
-
 export const spacing = {
   xs: 4,
   sm: 8,

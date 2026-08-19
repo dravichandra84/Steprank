@@ -29,7 +29,7 @@ import { Collapsible } from '../components/Collapsible';
 import { RewardPicker } from '../components/RewardPicker';
 import { Fill, FillColumn, fillDelay } from '../components/Fill';
 import { LevelBackdrop } from '../components/LevelHeader';
-import { TIERS, daysUntilTierReset } from '../data/tiers';
+import { TIERS, daysUntilTierReset, ladderColor } from '../data/tiers';
 import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
 import { displayName } from '../data/identity';
 import { ProfileStackParamList } from '../navigation/types';
@@ -132,7 +132,7 @@ export default function ProfileScreen({ navigation }: Props) {
         ? `${(toNextTier - YEAR_HP).toLocaleString()} HP to ${MY_NEXT_TIER.icon} ${MY_NEXT_TIER.name}`
         : 'Top tier held',
       progress: MY_TIER_PROGRESS,
-      color: MY_TIER.color,
+      color: ladderColor(MY_TIER.key, c),
     },
   ];
 
@@ -162,11 +162,11 @@ export default function ProfileScreen({ navigation }: Props) {
           The only ladder in the app, so it gets the top slot and a real bar.
           Framed as distance-to-next rather than points-earned: "740 to Epic"
           is actionable, "9,840 this year" is trivia. */}
-      <Card style={[styles.tierCard, { borderColor: MY_TIER.color + '55' }]}>
+      <Card style={[styles.tierCard, { borderColor: ladderColor(MY_TIER.key, c) + '55' }]}>
         <View style={styles.tierTop}>
           <Text style={styles.tierIcon}>{MY_TIER.icon}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.tierName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
+            <Text style={[styles.tierName, { color: ladderColor(MY_TIER.key, c) }]}>{MY_TIER.name}</Text>
             <Text style={styles.tierBlurb}>{MY_TIER.blurb}</Text>
           </View>
           <View style={styles.tierHpWrap}>
@@ -176,7 +176,7 @@ export default function ProfileScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.tierTrack}>
-          <Fill progress={MY_TIER_PROGRESS} color={MY_TIER.color} style={styles.tierFill} minPct={3} />
+          <Fill progress={MY_TIER_PROGRESS} color={ladderColor(MY_TIER.key, c)} style={styles.tierFill} minPct={3} />
         </View>
 
         <Text style={styles.tierNext}>
@@ -346,12 +346,12 @@ export default function ProfileScreen({ navigation }: Props) {
                 <View style={styles.pillarTrack}>
                   <Fill
                     progress={pct / 100}
-                    color={POINTS[k].color}
+                    color={c[k]}
                     style={styles.pillarFill}
                     delay={fillDelay(i + 3)}
                   />
                 </View>
-                <Text style={[styles.pillarNum, { color: POINTS[k].color }]}>
+                <Text style={[styles.pillarNum, { color: c[k] }]}>
                   {split[k].toLocaleString()}
                 </Text>
               </View>
@@ -386,9 +386,9 @@ export default function ProfileScreen({ navigation }: Props) {
               {shownMonth.improvedOnPrev ? ' · faster per day than the month before' : ''}
             </Text>
           </View>
-          <View style={[styles.chartTier, { borderColor: monthTier(shownMonth).color + '77' }]}>
+          <View style={[styles.chartTier, { borderColor: ladderColor(monthTier(shownMonth).key, c) + '77' }]}>
             <Text style={styles.chartTierIcon}>{monthTier(shownMonth).icon}</Text>
-            <Text style={[styles.chartTierName, { color: monthTier(shownMonth).color }]}>
+            <Text style={[styles.chartTierName, { color: ladderColor(monthTier(shownMonth).key, c) }]}>
               {monthTier(shownMonth).name}
             </Text>
           </View>
@@ -408,13 +408,13 @@ export default function ProfileScreen({ navigation }: Props) {
                 <View style={styles.chartTrack}>
                   <FillColumn
                     progress={h.hp / monthMax}
-                    color={tier.color}
+                    color={ladderColor(tier.key, c)}
                     style={[styles.chartBar, !on && { opacity: 0.4 }]}
                     minPct={4}
                     delay={fillDelay(idx)}
                   />
                 </View>
-                <Text style={[styles.chartLabel, on && { color: tier.color }]}>{h.label}</Text>
+                <Text style={[styles.chartLabel, on && { color: ladderColor(tier.key, c) }]}>{h.label}</Text>
                 {/* ▲ only. A month that didn't improve carries no mark. */}
                 <Text style={styles.chartMark}>{h.improvedOnPrev ? '▲' : ' '}</Text>
               </TouchableOpacity>
@@ -432,7 +432,7 @@ export default function ProfileScreen({ navigation }: Props) {
           Below the history on purpose: you have seen what you did and how the
           year has gone, and this is what it is for. */}
       <SectionTitle>Your reward</SectionTitle>
-      <Card style={[styles.rewardCard, { borderColor: MY_TIER.color + '55' }]}>
+      <Card style={[styles.rewardCard, { borderColor: ladderColor(MY_TIER.key, c) + '55' }]}>
         <RewardPicker />
       </Card>
 

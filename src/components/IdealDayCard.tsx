@@ -28,6 +28,7 @@ function useStyles() {
 }
 
 export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
+  const c = useTheme();
   const styles = useStyles();
   const age = profile?.birthYear ? ageFromBirthYear(profile.birthYear) : 30;
   const band = AGE_BANDS[ageBandFor(age)];
@@ -79,12 +80,12 @@ export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
               <Text style={styles.rowName}>
                 {meta.icon} {meta.name}
               </Text>
-              <Text style={[styles.rowPts, { color: meta.color }]}>{meta.weightPct} pts</Text>
+              <Text style={[styles.rowPts, { color: c[k] }]}>{meta.weightPct} pts</Text>
             </View>
             <View style={styles.track}>
               <Fill
                 progress={meta.weightPct / 100}
-                color={meta.color}
+                color={c[k]}
                 style={styles.fill}
                 delay={fillDelay(i)}
               />

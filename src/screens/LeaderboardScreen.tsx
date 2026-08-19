@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Animated, { LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
 import { MEDALS, Podium } from '../components/Podium';
@@ -11,24 +10,18 @@ import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  ALL_CLANS,
   ALL_STARS,
   MY_AGE_BAND,
-  MY_CLAN_GLOBAL_RANK,
-  MY_CLAN_MEMBERS,
-  MY_COMMUNITY,
   MY_HEALTH,
   MY_TIER,
-  RankedCommunity,
   RankedPerson,
   YEAR_HP,
   myAgeBandRank,
   zonePeopleByBand,
 } from '../data/mockData';
-import { TIERS, daysUntilMonthReset, daysUntilTierReset } from '../data/tiers';
+import { TIERS, daysUntilMonthReset, daysUntilTierReset, ladderColor } from '../data/tiers';
 import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
 import { AGE_BANDS, AGE_BAND_ORDER } from '../data/ageTargets';
-import { CLAN_WORD, rankedMembers } from '../data/community';
 import { useApp } from '../context/AppContext';
 import { displayName } from '../data/identity';
 import { AgeBand, Zone, ZONE_LABELS } from '../types';
@@ -49,7 +42,6 @@ const BANDS: AgeBand[] = AGE_BAND_ORDER.filter((b) => b !== 'youth');
  */
 
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
-const LAYOUT = LinearTransition.duration(220);
 
 /** Colour follows the clock; layout and type stay static. */
 function useStyles() {
@@ -59,13 +51,13 @@ function useStyles() {
 
 export default function LeaderboardScreen() {
   const c = useTheme();
+  const myTierColor = ladderColor(MY_TIER.key, c);
   const styles = useStyles();
   const { profile } = useApp();
   const homeZone: Zone = profile?.zone ?? 'south';
 
   const [viewZone, setViewZone] = useState<Zone>(homeZone);
   const [viewBand, setViewBand] = useState<AgeBand>(MY_AGE_BAND);
-  const [openClanId, setOpenClanId] = useState<string | null>(null);
 
   const mine = myAgeBandRank(homeZone, MY_AGE_BAND);
   const board = zonePeopleByBand(viewZone, viewBand);
@@ -86,7 +78,7 @@ export default function LeaderboardScreen() {
             so the one place they were missing was the row describing the
             reader. A rank is also more legible attached to a name than floating
             under the word "you". */}
-        <View style={[styles.meBanner, { borderColor: MY_TIER.color + '55' }]}>
+        <View style={[styles.meBanner, { borderColor: myTierColor + '55' }]}>
           <View style={styles.meTop}>
             <Avatar emoji={profile?.avatar ?? '🏃'} size={48} />
             <View style={{ flex: 1, marginLeft: spacing.md }}>
@@ -95,28 +87,25 @@ export default function LeaderboardScreen() {
                 {AGE_BANDS[MY_AGE_BAND].label} · {ZONE_LABELS[homeZone].replace(' Bengaluru', '')}
               </Text>
             </View>
-            <View style={[styles.tierPip, { borderColor: MY_TIER.color, backgroundColor: MY_TIER.color + '22' }]}>
+            <View style={[styles.tierPip, { borderColor: myTierColor, backgroundColor: myTierColor + '22' }]}>
               <Text style={styles.tierPipIcon}>{MY_TIER.icon}</Text>
-              <Text style={[styles.tierPipName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
+              <Text style={[styles.tierPipName, { color: myTierColor }]}>{MY_TIER.name}</Text>
             </View>
           </View>
 
+          {/* One rank, not two. The clan's standing used to sit alongside this
+              one, which made a screen about individuals also the place you
+              checked on your clan. Clan standings live on the Clan tab now,
+              next to the clan itself. */}
           <View style={styles.meRanks}>
             <View style={styles.meRankCol}>
               {/* No rank yet is a real state — you've just moved area. Say
                   that, rather than printing an impossible "#0". */}
-              <Text style={[styles.meRankBig, { color: MY_TIER.color }]}>
+              <Text style={[styles.meRankBig, { color: myTierColor }]}>
                 {mine.rank === null ? '—' : `#${mine.rank}`}
               </Text>
               <Text style={styles.meRankLabel}>
                 {mine.rank === null ? 'new here' : `your rank · of ${mine.total}`}
-              </Text>
-            </View>
-            <View style={styles.meRankDivider} />
-            <View style={styles.meRankCol}>
-              <Text style={[styles.meRankBig, { color: c.electric }]}>#{MY_CLAN_GLOBAL_RANK}</Text>
-              <Text style={styles.meRankLabel} numberOfLines={1}>
-                {MY_COMMUNITY.emoji} {MY_COMMUNITY.name} · of {ALL_CLANS.length}
               </Text>
             </View>
           </View>
@@ -129,9 +118,9 @@ export default function LeaderboardScreen() {
               <Text style={styles.hpTotal}>{MY_HEALTH.total.toLocaleString()}</Text>
               <Text style={styles.hpUnit}>{HEALTH.icon} HEALTH POINTS THIS MONTH</Text>
             </View>
-            <View style={[styles.tierPip, { borderColor: MY_TIER.color, backgroundColor: MY_TIER.color + '22' }]}>
+            <View style={[styles.tierPip, { borderColor: myTierColor, backgroundColor: myTierColor + '22' }]}>
               <Text style={styles.tierPipIcon}>{MY_TIER.icon}</Text>
-              <Text style={[styles.tierPipName, { color: MY_TIER.color }]}>{MY_TIER.name}</Text>
+              <Text style={[styles.tierPipName, { color: myTierColor }]}>{MY_TIER.name}</Text>
             </View>
           </View>
 
@@ -146,12 +135,12 @@ export default function LeaderboardScreen() {
                 <View style={styles.hpTrack}>
                   <Fill
                     progress={pct / 100}
-                    color={meta.color}
+                    color={c[k]}
                     style={styles.hpFill}
                     delay={fillDelay(i)}
                   />
                 </View>
-                <Text style={[styles.hpBarValue, { color: meta.color }]}>{MY_HEALTH[k]}</Text>
+                <Text style={[styles.hpBarValue, { color: c[k] }]}>{MY_HEALTH[k]}</Text>
               </View>
             );
           })}
@@ -276,50 +265,6 @@ export default function LeaderboardScreen() {
           ))}
         </Collapsible>
 
-        {/* ── 5. CLAN BOARD — one board, no filters ─────────────────────
-            Wrapped in `layout` so it slides when the All Stars Collapsible
-            above expands. LayoutAnimation moved every sibling for free;
-            Reanimated is opt-in per component. */}
-        <Animated.View layout={LAYOUT}>
-        <Text style={styles.sectionLabel}>{CLAN_WORD.toUpperCase()}S</Text>
-        <Text style={styles.sectionHint}>
-          {CLAN_WORD} Points are every member's Health Points added together. One board for all
-          areas and all ages — clans aren't split by either.
-        </Text>
-        <Podium
-          accent={c.electric}
-          entries={ALL_CLANS.slice(0, 3).map((clan) => ({
-            id: clan.id,
-            emoji: clan.emoji,
-            name: clan.name,
-            value: clan.clanPoints.toLocaleString(),
-            suffix: `${clan.memberCount} members`,
-            isSelf: clan.isMine,
-          }))}
-        />
-        <View style={styles.listCard}>
-          {ALL_CLANS.slice(3, 8).map((clan, i) => (
-            <ClanRow
-              key={clan.id}
-              clan={clan}
-              rank={i + 4}
-              open={openClanId === clan.id}
-              onPress={() => setOpenClanId(openClanId === clan.id ? null : clan.id)}
-            />
-          ))}
-        </View>
-        </Animated.View>
-        <Collapsible icon="🏘️" eyebrow="MORE" title={`All ${ALL_CLANS.length} ${CLAN_WORD.toLowerCase()}s`} accent={c.move}>
-          {ALL_CLANS.slice(8).map((clan, i) => (
-            <ClanRow
-              key={clan.id}
-              clan={clan}
-              rank={i + 9}
-              open={openClanId === clan.id}
-              onPress={() => setOpenClanId(openClanId === clan.id ? null : clan.id)}
-            />
-          ))}
-        </Collapsible>
       </ScrollView>
     </SafeAreaView>
   );
@@ -405,100 +350,13 @@ function PersonRow({
           {person.hp.total.toLocaleString()}
         </Text>
         <Text style={styles.rowSplit}>
-          <Text style={{ color: POINTS.heart.color }}>{person.hp.heart}</Text>
+          <Text style={{ color: c.heart }}>{person.hp.heart}</Text>
           {' · '}
-          <Text style={{ color: POINTS.mind.color }}>{person.hp.mind}</Text>
+          <Text style={{ color: c.mind }}>{person.hp.mind}</Text>
           {' · '}
-          <Text style={{ color: POINTS.soul.color }}>{person.hp.soul}</Text>
+          <Text style={{ color: c.soul }}>{person.hp.soul}</Text>
         </Text>
       </View>
-    </View>
-  );
-}
-
-/**
- * Tap a clan to see who's actually carrying it.
- *
- * Only the user's own clan has a real roster in Phase 1 mock data; other clans
- * show a placeholder rather than fabricating members, because inventing named
- * strangers here would make the screen look finished when it isn't.
- */
-function ClanRow({
-  clan,
-  rank,
-  open,
-  onPress,
-}: {
-  clan: RankedCommunity;
-  rank: number;
-  open: boolean;
-  onPress: () => void;
-}) {
-  const c = useTheme();
-  const styles = useStyles();
-  const members = clan.isMine ? rankedMembers(MY_CLAN_MEMBERS) : [];
-
-  return (
-    <View>
-      <TouchableOpacity
-        style={[styles.row, clan.isMine && styles.rowSelf]}
-        onPress={onPress}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.rowRank}>{rank <= 3 ? MEDALS[rank - 1] : rank}</Text>
-        <Text style={styles.clanEmoji}>{clan.emoji}</Text>
-        <View style={{ flex: 1, marginLeft: spacing.sm }}>
-          <Text style={[styles.rowName, clan.isMine && { color: c.primary }]} numberOfLines={1}>
-            {clan.name} <Text style={styles.chevron}>{open ? '▾' : '▸'}</Text>
-          </Text>
-          <Text style={styles.rowSub}>
-            {clan.memberCount} members · {clan.avgHp} avg · {clan.pincode}
-          </Text>
-        </View>
-        <Text style={[styles.rowHp, clan.isMine && { color: c.primary }]}>
-          {clan.clanPoints.toLocaleString()}
-        </Text>
-      </TouchableOpacity>
-
-      {open && (
-        <View style={styles.clanDetail}>
-          {members.length ? (
-            <>
-              <Text style={styles.clanDetailHead}>WHO'S CONTRIBUTING</Text>
-              {members.map((m) => (
-                <View key={m.id} style={styles.memberRow}>
-                  <Text style={styles.memberRank}>{m.rank}</Text>
-                  <Avatar emoji={m.avatar} size={26} />
-                  <View style={{ flex: 1, marginLeft: spacing.sm }}>
-                    <Text style={[styles.memberName, m.id === 'self' && { color: c.primary }]}>
-                      {m.name}
-                    </Text>
-                    <Text style={styles.rowSplit}>
-                      <Text style={{ color: POINTS.heart.color }}>{m.heart}</Text>
-                      {' · '}
-                      <Text style={{ color: POINTS.mind.color }}>{m.mind}</Text>
-                      {' · '}
-                      <Text style={{ color: POINTS.soul.color }}>{m.soul}</Text>
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Text style={styles.memberHp}>{m.monthHp.toLocaleString()}</Text>
-                    <Text style={styles.memberShare}>{m.sharePct}% of clan</Text>
-                  </View>
-                </View>
-              ))}
-              <Text style={styles.clanDetailNote}>
-                Clan Points are these added together. Every member's share is their own Health
-                Points — nothing is redistributed.
-              </Text>
-            </>
-          ) : (
-            <Text style={styles.clanDetailNote}>
-              Member breakdowns are only shown for your own clan.
-            </Text>
-          )}
-        </View>
-      )}
     </View>
   );
 }
@@ -528,7 +386,6 @@ const makeStyles = (colors: Palette) =>
     borderTopColor: colors.border,
   },
   meRankCol: { flex: 1, alignItems: 'center' },
-  meRankDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border },
   meRankBig: { ...typography.display, fontSize: 34 },
   meRankLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2, textAlign: 'center' },
   rankRow: { flexDirection: 'row', gap: spacing.sm },

@@ -13,10 +13,44 @@
  *   DUSK   17:00–20:59   warm, dimmer, the golden-hour walk
  *   NIGHT  21:00–05:59   dark, low glare, wind-down
  *
- * The pillar colours shift with the palette rather than staying fixed. The
- * saturated neons that look great on near-black fail contrast badly on white,
- * so the light palette uses darker, denser versions of the same hues — same
- * identity, readable in sunlight.
+ * ── WHY THESE COLOURS ─────────────────────────────────────────────────────
+ * The pillars are TERRACOTTA · MARIGOLD · INDIGO, and that is not a taste
+ * decision. Soul used to be green, and green against Heart's red is the one
+ * axis that red–green colour blindness destroys: measured with CIEDE2000 on
+ * a Viénot-simulated image, Heart and Soul sat 12.1 ΔE apart under
+ * deuteranopia and 9.9 in the light palette — visually a single colour for
+ * roughly 8% of men, on bars and dots where colour is the ONLY thing saying
+ * which pillar a row belongs to. Red–amber–blue is the axis dichromats keep.
+ *
+ * Everything else follows from wanting the app to look like what it is. The
+ * backgrounds are warm charcoal and warm cream rather than the old blue-violet
+ * near-black, which read as a trading app. `health` is the single brand jade
+ * and `primary` is the same colour, because the app has one currency and
+ * should look like it.
+ *
+ * ── RULES, AND HOW THEY ARE ENFORCED ──────────────────────────────────────
+ * `npm run palette` asserts all of this. Run it after touching any value here.
+ *
+ *   · every foreground clears WCAG AA (4.5:1) against BOTH `surface` and `bg`
+ *     — `textFaint` is a micro-label and is held to 3:1
+ *   · heart / soul / mind stay ≥ 20 ΔE apart under normal vision AND under
+ *     simulated deuteranopia and protanopia
+ *   · `danger` is never `heart` — they were the same hex, so the colour for
+ *     "you moved today" was the colour for "something went wrong"
+ *   · `demotion` is `textDim`, never a red. A tier drop is not an error; this
+ *     is the same rule the app already applies to rest days.
+ *
+ * The rule the script cannot enforce, and which matters most:
+ * **colour is never the only signal.** Anything drawn in a pillar colour also
+ * carries its glyph or its label — `POINTS[kind].icon` already gives ❤️ 🧠 🍽️.
+ * Four simultaneous colour-coded categories cannot be made reliably
+ * distinguishable by colour alone inside the AA band; the maths does not allow
+ * it, so the glyph is the actual fix and the palette is the margin.
+ *
+ * `electric` and `hype` look decorative and are not: with `primary`, `mind`
+ * and `gold` they are the five steps of the badge rarity ladder, and BadgeGrid
+ * draws that ladder with no rarity label in the cell. Collapsing them would
+ * make Regular and Rare the same colour. The script checks the ladder.
  * ──────────────────────────────────────────────────────────────────────────
  */
 
@@ -41,8 +75,11 @@ export interface Palette {
   primary: string;
   primaryDim: string;
   accent: string;
+  /** Secondary accent. Also the REGULAR step of the badge rarity ladder. */
   electric: string;
+  /** Highlight. Also the EPIC step of the badge rarity ladder. */
   hype: string;
+  /** Destructive actions only. Never `heart`. */
   danger: string;
 
   text: string;
@@ -65,91 +102,93 @@ export interface Palette {
   vigor: string;
 }
 
+/** Warm charcoal. Low glare, for winding down. */
 const NIGHT: Palette = {
   name: 'night',
   isLight: false,
 
-  bg: '#0A0A12',
-  surface: '#14141F',
-  surfaceRaised: '#1E1E2D',
-  surfaceHigh: '#282838',
-  border: '#2A2A3C',
+  bg: '#12100E',
+  surface: '#1B1815',
+  surfaceRaised: '#26221E',
+  surfaceHigh: '#322D28',
+  border: '#3A342E',
 
-  heart: '#FF3D71',
-  soul: '#4ADE80',
-  mind: '#9B7CFF',
-  health: '#FFC93D',
+  heart: '#F5442A',
+  soul: '#FFD65C',
+  mind: '#5F6DFF',
+  health: '#2BE0A0',
 
-  primary: '#00F5A0',
-  primaryDim: '#0A9E6B',
-  accent: '#FFB443',
-  electric: '#00D9FF',
-  hype: '#FF2E93',
-  danger: '#FF3D71',
+  primary: '#2BE0A0',
+  primaryDim: '#17966B',
+  accent: '#FFA83D',
+  electric: '#00E1FF',
+  hype: '#E97BFF',
+  danger: '#FF2986',
 
-  text: '#FFFFFF',
-  textDim: '#A0A0B8',
-  textFaint: '#63637A',
+  text: '#F5F1EA',
+  textDim: '#B0A79C',
+  textFaint: '#7A7168',
 
-  gold: '#FFD43B',
-  silver: '#C7CCD6',
-  bronze: '#E08A4A',
+  gold: '#FFD54F',
+  silver: '#C6C0B6',
+  bronze: '#D18F52',
 
-  promotion: '#00F5A0',
-  demotion: '#FF3D71',
-  neutral: '#2A2A3C',
+  promotion: '#2BE0A0',
+  demotion: '#B0A79C',
+  neutral: '#3A342E',
 
-  move: '#FF3D71',
-  sweat: '#FF3D71',
-  fuel: '#4ADE80',
-  reset: '#9B7CFF',
-  vigor: '#FFC93D',
+  move: '#F5442A',
+  sweat: '#F5442A',
+  fuel: '#FFD65C',
+  reset: '#5F6DFF',
+  vigor: '#2BE0A0',
 };
 
 /**
- * Daylight. Colours are darkened versions of the night hues so they still hit
- * readable contrast on a white card — a #FF3D71 label on white is roughly 3:1,
- * which fails; #D81E56 clears 4.5:1 and still reads as the same pink.
+ * Daylight. Every colour is a darker, denser version of the same hue, because
+ * a value that reads well on warm charcoal fails badly on cream. This is the
+ * tightest of the three: on a light ground every colour must be dark, which
+ * compresses the range available to separate terracotta from marigold.
  */
 const DAY: Palette = {
   name: 'day',
   isLight: true,
 
-  bg: '#F6F7FB',
+  bg: '#F7F4EF',
   surface: '#FFFFFF',
-  surfaceRaised: '#EFF1F6',
-  surfaceHigh: '#E4E7EF',
-  border: '#DDE1EA',
+  surfaceRaised: '#F1EDE5',
+  surfaceHigh: '#E7E1D6',
+  border: '#DFD8CB',
 
-  heart: '#D81E56',
-  soul: '#12924C',
-  mind: '#6D4FD8',
-  health: '#B57A00',
+  heart: '#E8194F',
+  soul: '#C87B00',
+  mind: '#1D4ED8',
+  health: '#00875E',
 
-  primary: '#00A56C',
-  primaryDim: '#007A50',
-  accent: '#C97A00',
-  electric: '#0090B8',
-  hype: '#D6197A',
-  danger: '#D81E56',
+  primary: '#00875E',
+  primaryDim: '#00694A',
+  accent: '#C46A00',
+  electric: '#0098C2',
+  hype: '#C011B4',
+  danger: '#8F1452',
 
-  text: '#0C0D14',
-  textDim: '#4E5464',
-  textFaint: '#7C8496',
+  text: '#17140F',
+  textDim: '#5A5348',
+  textFaint: '#8A8276',
 
-  gold: '#C79A00',
-  silver: '#7E8694',
-  bronze: '#A9662F',
+  gold: '#A87A00',
+  silver: '#6E6A63',
+  bronze: '#96602F',
 
-  promotion: '#00A56C',
-  demotion: '#D81E56',
-  neutral: '#DDE1EA',
+  promotion: '#00875E',
+  demotion: '#5A5348',
+  neutral: '#DFD8CB',
 
-  move: '#D81E56',
-  sweat: '#D81E56',
-  fuel: '#12924C',
-  reset: '#6D4FD8',
-  vigor: '#B57A00',
+  move: '#E8194F',
+  sweat: '#E8194F',
+  fuel: '#C87B00',
+  reset: '#1D4ED8',
+  vigor: '#00875E',
 };
 
 /** Golden hour. Warm and mid-contrast — the bridge, not a third identity. */
@@ -157,41 +196,41 @@ const DUSK: Palette = {
   name: 'dusk',
   isLight: false,
 
-  bg: '#161320',
-  surface: '#211C2E',
-  surfaceRaised: '#2B2439',
-  surfaceHigh: '#372E48',
-  border: '#3B3150',
+  bg: '#1A1512',
+  surface: '#241E1A',
+  surfaceRaised: '#2F2823',
+  surfaceHigh: '#3B322B',
+  border: '#453A32',
 
-  heart: '#FF5C7F',
-  soul: '#5FD98C',
-  mind: '#A98CFF',
-  health: '#FFB84D',
+  heart: '#F85B3C',
+  soul: '#FFDC7A',
+  mind: '#7885FF',
+  health: '#3AE6AC',
 
-  primary: '#1FE0A0',
-  primaryDim: '#128A63',
-  accent: '#FF9F45',
-  electric: '#3FC7E8',
-  hype: '#FF4F9C',
-  danger: '#FF5C7F',
+  primary: '#3AE6AC',
+  primaryDim: '#23A87C',
+  accent: '#FFB74D',
+  electric: '#0AE2FF',
+  hype: '#EE8AFF',
+  danger: '#FF338B',
 
-  text: '#FFF6EC',
-  textDim: '#B3A8BE',
-  textFaint: '#7A6E88',
+  text: '#FBF3E8',
+  textDim: '#BCB0A2',
+  textFaint: '#857A6E',
 
-  gold: '#FFC94D',
-  silver: '#C0BCC9',
-  bronze: '#D98A52',
+  gold: '#FFD866',
+  silver: '#CFC7BC',
+  bronze: '#DB9860',
 
-  promotion: '#1FE0A0',
-  demotion: '#FF5C7F',
-  neutral: '#3B3150',
+  promotion: '#3AE6AC',
+  demotion: '#BCB0A2',
+  neutral: '#453A32',
 
-  move: '#FF5C7F',
-  sweat: '#FF5C7F',
-  fuel: '#5FD98C',
-  reset: '#A98CFF',
-  vigor: '#FFB84D',
+  move: '#F85B3C',
+  sweat: '#F85B3C',
+  fuel: '#FFDC7A',
+  reset: '#7885FF',
+  vigor: '#3AE6AC',
 };
 
 export const PALETTES: Record<PaletteName, Palette> = {

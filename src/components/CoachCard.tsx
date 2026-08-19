@@ -31,7 +31,9 @@ function useStyles() {
  */
 function accentFor(kind: Nudge['kind'], c: Palette): string {
   if (kind === 'rest') return c.mind;
-  if (kind === 'streak_save') return c.accent;
+  // Heat, rain and a storm share the warning accent with a banked freeze day:
+  // both are "here is a condition", not "here is a thing to chase".
+  if (kind === 'streak_save' || kind === 'conditions') return c.accent;
   if (kind === 'celebrate') return c.primary;
   return c.health;
 }

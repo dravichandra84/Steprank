@@ -162,7 +162,7 @@ export default function BadgeDetailScreen({ route }: Props) {
         <Fact
           label="Counts toward"
           value={pillar ? `${pillar.icon} ${pillar.name}` : '⚡ All three pillars'}
-          color={pillar ? pillar.color : c.health}
+          color={badge.pillar === 'all' ? c.health : c[badge.pillar]}
         />
         <Fact
           label="Earned"

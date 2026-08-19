@@ -340,7 +340,7 @@ export default function SessionScreen() {
           eyebrow="SLEEP"
           title="Last night"
           value={fmtSleep(SLEEP.lastNight.totalMinutes)}
-          accent={POINTS.mind.color}
+          accent={c.mind}
         >
           <View style={styles.sleepRow}>
             <View style={styles.sleepCell}>
@@ -354,7 +354,7 @@ export default function SessionScreen() {
               <Text style={styles.sleepLabel}>in bed</Text>
             </View>
             <View style={styles.sleepCell}>
-              <Text style={[styles.sleepValue, { color: POINTS.mind.color }]}>
+              <Text style={[styles.sleepValue, { color: c.mind }]}>
                 {SLEEP.consistencyScore}%
               </Text>
               <Text style={styles.sleepLabel}>steady</Text>
@@ -380,7 +380,7 @@ export default function SessionScreen() {
                 <View style={styles.qualityTrack}>
                   <Fill
                     progress={stage.mins / Math.max(1, SLEEP.lastNight.totalMinutes)}
-                    color={POINTS.mind.color}
+                    color={c.mind}
                     style={styles.qualityFill}
                   />
                 </View>
@@ -400,7 +400,7 @@ export default function SessionScreen() {
                     {n.start}–{n.end}
                   </Text>
                   <Text style={styles.napDur}>{fmtSleep(n.minutes)}</Text>
-                  <Text style={[styles.napPts, { color: POINTS.mind.color }]}>+{NAP_POINTS}</Text>
+                  <Text style={[styles.napPts, { color: c.mind }]}>+{NAP_POINTS}</Text>
                 </View>
               ))}
             </View>
@@ -534,7 +534,7 @@ const KIND_ICON: Record<DayActivity['kind'], string> = {
 function ActivityRow({ activity, cardWidth }: { activity: DayActivity; cardWidth: number }) {
   const c = useTheme();
   const styles = useStyles();
-  const colour = POINTS[activity.pillar].color;
+  const colour = c[activity.pillar];
 
   // A workout row keeps the route map and the distance check that used to
   // live on the old session card. Those ARE the verification — dropping them

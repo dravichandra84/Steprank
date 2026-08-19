@@ -715,7 +715,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 2,
     activeDaysLast7: 7,
     idleHours: 4,
-    weather: { goodToGo: true, icon: '☀️' },
+    weather: { goodToGo: true, icon: '☀️', advice: 'Cooling off. Good time for a walk', caution: false },
     isRestDay: false,
   };
   const n = coachNudge(heavy);
@@ -736,7 +736,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 1,
     activeDaysLast7: 3,
     idleHours: 0,
-    weather: { goodToGo: true, icon: '☀️' },
+    weather: { goodToGo: true, icon: '☀️', advice: 'Good window before it warms up', caution: false },
     isRestDay: false,
   };
   const n = coachNudge(dawn);
@@ -762,13 +762,60 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 0,
     activeDaysLast7: 2,
     idleHours: 0,
-    weather: { goodToGo: false, icon: '🌧️' },
+    // A calm evening, not a wet one: rain and heat are cautions now, and a
+    // caution always speaks. Silence has to be reachable on an ordinary day.
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false },
     isRestDay: false,
   };
   checks.push({
     label: 'Silence is reachable',
     pass: coachNudge(quiet) === null,
     detail: 'quiet evening produces no nudge',
+  });
+}
+
+// 6. A weather caution outranks progress talk. "Take water" matters more than
+//    "12 points to go", and the coach is the only place either is said now
+//    that the Today header no longer carries a weather line of its own.
+{
+  const hot = {
+    hour: 13,
+    todayPoints: 88,
+    idealPoints: 100,
+    streakDays: 2,
+    freezeDaysAvailable: 0,
+    activeDaysLast7: 2,
+    idleHours: 0,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Hottest part of the day — take water', caution: true },
+    isRestDay: false,
+  };
+  const n = coachNudge(hot);
+  checks.push({
+    label: 'Caution outranks progress',
+    pass: n?.kind === 'conditions',
+    detail: `got ${n?.kind ?? 'null'} (close would have been "12 points off")`,
+  });
+}
+
+// 7. ...but rest still outranks the weather. A storm is a reason to train
+//    indoors; ten days on the trot is a reason to stop entirely.
+{
+  const stormyAndSpent = {
+    hour: 13,
+    todayPoints: 40,
+    idealPoints: 100,
+    streakDays: 14,
+    freezeDaysAvailable: 1,
+    activeDaysLast7: 7,
+    idleHours: 0,
+    weather: { goodToGo: false, icon: '⛈️', advice: 'Indoor session is the better call', caution: true },
+    isRestDay: false,
+  };
+  const n = coachNudge(stormyAndSpent);
+  checks.push({
+    label: 'Rest outranks a caution',
+    pass: n?.kind === 'rest',
+    detail: `got ${n?.kind ?? 'null'}`,
   });
 }
 

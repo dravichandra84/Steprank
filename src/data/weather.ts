@@ -25,6 +25,16 @@ export interface Weather {
   advice: string;
   /** True when conditions genuinely favour being outside. */
   goodToGo: boolean;
+  /**
+   * True when `advice` is a CAUTION — heat, rain, a storm — rather than an
+   * invitation. The coach reads this to decide how loudly to speak: "take
+   * water" should outrank "you're 12 points off a full day", because one of
+   * those is about the person's safety and the other is about a number.
+   *
+   * Splitting caution from invitation is what let the advice line move off the
+   * Today header and into the coach without either drowning the other out.
+   */
+  caution: boolean;
 }
 
 const CONDITIONS: Record<WeatherKind, { icon: string; label: string }> = {
@@ -54,22 +64,26 @@ export function currentWeather(now = new Date()): Weather {
 
   const tempC = h < 7 ? 21 : h < 11 ? 24 : h < 15 ? 28 : h < 19 ? 26 : 22;
 
-  const advice =
-    kind === 'rain' || kind === 'storm'
-      ? 'Indoor session is the better call'
-      : h < 11
-      ? 'Good window before it warms up'
-      : h < 15
-      ? 'Hottest part of the day — take water'
-      : h < 19
-      ? 'Cooling off. Good time for a walk'
-      : 'Cool and calm out there';
+  const wet = kind === 'rain' || kind === 'storm';
+  /** The hot middle of a Bengaluru afternoon. */
+  const hot = !wet && h >= 11 && h < 15;
+
+  const advice = wet
+    ? 'Indoor session is the better call'
+    : h < 11
+    ? 'Good window before it warms up'
+    : hot
+    ? 'Hottest part of the day — take water'
+    : h < 19
+    ? 'Cooling off. Good time for a walk'
+    : 'Cool and calm out there';
 
   return {
     kind,
     icon: CONDITIONS[kind].icon,
     tempC,
     advice,
-    goodToGo: kind !== 'rain' && kind !== 'storm',
+    goodToGo: !wet,
+    caution: wet || hot,
   };
 }

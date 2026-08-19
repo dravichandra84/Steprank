@@ -280,12 +280,12 @@ function FriendCard({
                 <View style={styles.pillarTrack}>
                   <Fill
                     progress={share / 100}
-                    color={meta.color}
+                    color={c[k]}
                     style={styles.pillarFill}
                     delay={fillDelay(i)}
                   />
                 </View>
-                <Text style={[styles.pillarValue, { color: meta.color }]}>{link.today[k]}</Text>
+                <Text style={[styles.pillarValue, { color: c[k] }]}>{link.today[k]}</Text>
               </View>
             );
           })}

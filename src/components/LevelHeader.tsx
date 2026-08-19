@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
-import { Tier, daysUntilTierReset } from '../data/tiers';
+import { Tier, daysUntilTierReset, ladderColor, ladderGlow } from '../data/tiers';
 import { Fill } from './Fill';
 
 /**
@@ -29,9 +29,10 @@ function useStyles() {
 
 export function LevelBackdrop({ tier = MY_TIER }: { tier?: Tier }) {
   const c = useTheme();
-  const pair: [string, string] = c.isLight
-    ? [tier.color + '1F', c.bg]
-    : [tier.glow[0], tier.glow[1]];
+  // One expression for both grounds: the tier's own colour at low alpha over
+  // whatever `bg` currently is. The dark branch used to read a hardcoded `glow`
+  // that always ended in the retired #0A0A12.
+  const pair = ladderGlow(tier.key, c);
 
   return (
     <LinearGradient
@@ -46,24 +47,26 @@ export function LevelBackdrop({ tier = MY_TIER }: { tier?: Tier }) {
 
 /** Tier chip + progress to the next tier. The identity element of the app. */
 export function LevelHeader() {
+  const c = useTheme();
   const styles = useStyles();
   const lvl = MY_TIER;
+  const lvlColor = ladderColor(lvl.key, c);
   const next = MY_NEXT_TIER;
 
   return (
     <LinearGradient
-      colors={[lvl.color + '33', 'transparent']}
+      colors={[lvlColor + '33', 'transparent']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.wrap, { borderColor: lvl.color + '55' }]}
+      style={[styles.wrap, { borderColor: lvlColor + '55' }]}
     >
       <View style={styles.row}>
-        <View style={[styles.badge, { backgroundColor: lvl.color + '26', borderColor: lvl.color }]}>
+        <View style={[styles.badge, { backgroundColor: lvlColor + '26', borderColor: lvlColor }]}>
           <Text style={styles.badgeIcon}>{lvl.icon}</Text>
         </View>
 
         <View style={{ flex: 1, marginLeft: spacing.md }}>
-          <Text style={[styles.levelName, { color: lvl.color }]}>{lvl.name.toUpperCase()}</Text>
+          <Text style={[styles.levelName, { color: lvlColor }]}>{lvl.name.toUpperCase()}</Text>
           <Text style={styles.xp}>{YEAR_HP.toLocaleString()} HP this year</Text>
         </View>
 
@@ -76,7 +79,7 @@ export function LevelHeader() {
       </View>
 
       <View style={styles.track}>
-        <Fill progress={MY_TIER_PROGRESS} color={lvl.color} style={styles.fill} minPct={3} />
+        <Fill progress={MY_TIER_PROGRESS} color={lvlColor} style={styles.fill} minPct={3} />
       </View>
 
       {/* Tiers run on Health Points earned this calendar year. Saying when it

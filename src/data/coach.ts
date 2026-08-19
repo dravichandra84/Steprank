@@ -52,6 +52,8 @@ export type NudgeKind =
   | 'idle'
   /** Conditions outside are good right now — the weather.ts job, personalised. */
   | 'window'
+  /** Heat, rain or a storm. The one weather state that outranks progress talk. */
+  | 'conditions'
   /** Something actually went well. Rare on purpose. */
   | 'celebrate'
   /** Before the day starts. Says nothing about today, because there is no today yet. */
@@ -86,8 +88,16 @@ export interface CoachInput {
   activeDaysLast7: number;
   /** Hours awake today with almost no movement. */
   idleHours: number;
-  /** Today's conditions, for the outdoor window. */
-  weather: Pick<Weather, 'goodToGo' | 'icon'>;
+  /**
+   * Today's conditions.
+   *
+   * `advice` and `caution` are read here because the weather sentence used to
+   * sit in its own line under the Today header, competing with the coach for
+   * the same job. One voice is better than two: the coach now says the weather
+   * thing when the weather thing is the most useful thing to say, and stays
+   * quiet about it when something else matters more.
+   */
+  weather: Pick<Weather, 'goodToGo' | 'icon' | 'advice' | 'caution'>;
   /** True when today is already logged as a rest day. */
   isRestDay: boolean;
 }
@@ -142,7 +152,24 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 2. A banked freeze day, late in the day, with the day incomplete. ────
+  // ── 2. Conditions worth knowing about: heat, rain, a storm. ─────────────
+  // Above every progress nudge, below rest. "Take water" and "indoor session
+  // is the better call" are about the person; "12 points to go" is about a
+  // number, and a coach that leads with the number in a storm is not a coach.
+  // Still silent before 6am, like everything else that describes today.
+  if (input.weather.caution && input.hour >= DAY_STARTS_AT_HOUR) {
+    candidates.push({
+      // Stable across the whole spell, so dismissing it keeps it dismissed
+      // rather than returning on the next render.
+      id: `conditions-${input.weather.advice}`,
+      kind: 'conditions',
+      icon: input.weather.icon,
+      text: `${input.weather.advice}.`,
+      priority: 90,
+    });
+  }
+
+  // ── 3. A banked freeze day, late in the day, with the day incomplete. ────
   // Offered as information, not as a warning. No countdown, no urgency.
   if (
     input.hour >= 20 &&
@@ -161,7 +188,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 3. Close to a full day. Only when it's true. ─────────────────────────
+  // ── 4. Close to a full day. Only when it's true. ─────────────────────────
   if (remaining > 0 && input.todayPoints >= input.idealPoints * CLOSE_FRACTION) {
     candidates.push({
       id: `close-${remaining}`,
@@ -174,7 +201,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 4. Idle hours. The prompt PRODUCT-NOTES asked to keep gentle. ────────
+  // ── 5. Idle hours. The prompt PRODUCT-NOTES asked to keep gentle. ────────
   // Phrased as the shape of the day, not as an accusation about it.
   if (input.idleHours >= IDLE_HOURS_WORTH_SAYING && input.hour < 20) {
     candidates.push({
@@ -186,19 +213,24 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 5. A good window. Lowest actionable priority — it's the least urgent
-  //      and weather already has its own line at the top of Today. ──────────
-  if (input.weather.goodToGo && remaining > 0 && input.hour < 18) {
+  // ── 6. A good window. Lowest actionable priority — it is an invitation
+  //      rather than something that needs acting on now.
+  //
+  //      This carries weather.ts's own sentence rather than a second one
+  //      written here. There used to be a fixed string in this file AND an
+  //      advice line under the Today header, which meant the app said two
+  //      different weather things at once, three lines apart.
+  if (input.weather.goodToGo && !input.weather.caution && remaining > 0 && input.hour < 18) {
     candidates.push({
-      id: 'window',
+      id: `window-${input.weather.advice}`,
       kind: 'window',
       icon: input.weather.icon,
-      text: `Good conditions out there right now — worth taking the walk while it lasts.`,
+      text: `${input.weather.advice}.`,
       priority: 30,
     });
   }
 
-  // ── 6. Celebrate, only when the day is genuinely done. ───────────────────
+  // ── 7. Celebrate, only when the day is genuinely done. ───────────────────
   if (remaining === 0) {
     candidates.push({
       id: 'done',
@@ -211,7 +243,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 7. Before the day starts. ───────────────────────────────────────────
+  // ── 8. Before the day starts. ───────────────────────────────────────────
   // Every nudge above reasons about progress so far, and at 4am there isn't
   // any — "76 points to go" at that hour is a false accusation, which is the
   // whole reason for the 6am anchor.

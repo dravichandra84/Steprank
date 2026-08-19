@@ -14,7 +14,16 @@ export interface PointMeta {
   name: string;
   short: string;
   icon: string;
-  color: string;
+  /**
+   * No `color` here, deliberately.
+   *
+   * This used to carry a hardcoded hex per pillar, and ~25 screens read it. It
+   * meant the clock-driven palettes never reached any pillar-coloured element:
+   * the night green for Soul was still being painted on the DAY palette's white
+   * card at about 1.8:1. Pillar colour now comes from `useTheme()`, whose
+   * `Palette` is keyed `heart`/`soul`/`mind` to match `PointKind` exactly — so
+   * `c[kind]` is the colour, and it follows the clock.
+   */
   /** What earns them, in plain language. */
   earnedBy: string;
   weightPct: number;
@@ -26,7 +35,6 @@ export const POINTS: Record<PointKind, PointMeta> = {
     name: 'Heart Points',
     short: 'HEART',
     icon: '❤️',
-    color: '#FF3D71',
     earnedBy: 'Workouts and everyday movement',
     weightPct: 70,
   },
@@ -38,7 +46,6 @@ export const POINTS: Record<PointKind, PointMeta> = {
     // quality, which is exactly what this pillar must never make. Points here
     // are additive only, with no classification of what's on the plate.
     icon: '🍽️',
-    color: '#4ADE80',
     earnedBy: 'Meals logged with an in-app photo',
     weightPct: 10,
   },
@@ -47,7 +54,6 @@ export const POINTS: Record<PointKind, PointMeta> = {
     name: 'Mind Points',
     short: 'MIND',
     icon: '🧠',
-    color: '#9B7CFF',
     earnedBy: 'Going to bed at a consistent time',
     weightPct: 20,
   },
@@ -77,7 +83,6 @@ export const HEALTH = {
   short: 'HEALTH',
   abbrev: 'HP',
   icon: '⚡',
-  color: '#FFC93D',
 } as const;
 
 export interface HealthBreakdown {

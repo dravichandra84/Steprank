@@ -2,18 +2,28 @@ import { useState, useMemo } from 'react';
 import { Alert, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { Avatar, Card, ScreenContainer, SectionTitle } from '../components/ui';
-import { Collapsible } from '../components/Collapsible';
 import { EventCard } from '../components/EventCard';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { ReactionRow } from '../components/ReactionRow';
 import { Podium } from '../components/Podium';
+import { ClanBoard } from '../components/ClanBoard';
 import { Fill, fillDelay } from '../components/Fill';
 import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
-import { EVENTS, MONTH_LENGTHS, MY_CLAN, MY_CLAN_MEMBERS, MY_CLAN_RANK, ZONE_COMMUNITIES } from '../data/mockData';
-import { POINTS, POINT_ORDER } from '../data/points';
+import {
+  ALL_CLANS,
+  EVENTS,
+  MONTH_LENGTHS,
+  MY_CLAN,
+  MY_CLAN_GLOBAL_RANK,
+  MY_CLAN_MEMBERS,
+  MY_CLAN_RANK,
+  MY_COMMUNITY,
+  ZONE_COMMUNITIES,
+} from '../data/mockData';
+import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
 import { Kinship } from '../data/friends';
 import { FRIEND_LINKS } from '../data/mockData';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -121,6 +131,28 @@ export default function ClanScreen({ navigation }: Props) {
     );
   };
 
+  /**
+   * The nearest rival on the city board, and the distance to them.
+   *
+   * Derived here rather than typed: it falls straight out of the board's own
+   * ordering. Prefer the clan ABOVE — a gap you can close is more use than a
+   * lead you are defending — and fall back to the one below when the clan is
+   * already top.
+   */
+  const gap = useMemo(() => {
+    const i = ALL_CLANS.findIndex((x) => x.isMine);
+    if (i < 0) return null;
+    const above = ALL_CLANS[i - 1];
+    if (above) {
+      return { clan: above, points: above.clanPoints - ALL_CLANS[i].clanPoints, behind: true };
+    }
+    const below = ALL_CLANS[i + 1];
+    if (below) {
+      return { clan: below, points: ALL_CLANS[i].clanPoints - below.clanPoints, behind: false };
+    }
+    return null;
+  }, []);
+
   const eventCheck = canCreateEvent(myRole);
 
   return (
@@ -130,14 +162,51 @@ export default function ClanScreen({ navigation }: Props) {
         {MY_CLAN.emoji} {MY_CLAN.areaName} · {MY_CLAN.pincode}
       </Text>
 
-      {/* Standing */}
+      {/* ── STANDING ─────────────────────────────────────────────────────
+          The headline is CLAN POINTS, because that is the number the board
+          actually ranks on. It used to be absent from this card entirely: the
+          card led with a rank and an average, and the reader had no way to see
+          the quantity either was derived from.
+
+          Both ranks are shown. A clan sits on one city-wide board (there is no
+          age or area split) but the neighbourhood comparison is the one people
+          feel, so saying only one of them leaves the other as a surprise
+          further down the screen.
+
+          The gap line is the useful part: a rank tells you where you are, a
+          gap tells you whether it is worth chasing. */}
       <Card style={styles.headline}>
-        <View style={styles.headlineRow}>
-          <View>
-            <Text style={styles.rank}>#{MY_CLAN_RANK}</Text>
-            <Text style={styles.rankSub}>of {ZONE_COMMUNITIES.length} nearby</Text>
+        <Text style={styles.standingLabel}>{HEALTH.icon} {CLAN_WORD.toUpperCase()} POINTS THIS MONTH</Text>
+        <Text style={styles.standingValue}>{MY_COMMUNITY.clanPoints.toLocaleString()}</Text>
+
+        <View style={styles.rankPips}>
+          <View style={[styles.rankPip, { borderColor: c.primary + '55', backgroundColor: c.primary + '14' }]}>
+            <Text style={[styles.rankPipNum, { color: c.primary }]}>#{MY_CLAN_RANK}</Text>
+            <Text style={styles.rankPipLabel}>of {ZONE_COMMUNITIES.length} nearby</Text>
           </View>
-          <View style={styles.divider} />
+          <View style={[styles.rankPip, { borderColor: c.electric + '55', backgroundColor: c.electric + '14' }]}>
+            <Text style={[styles.rankPipNum, { color: c.electric }]}>#{MY_CLAN_GLOBAL_RANK}</Text>
+            <Text style={styles.rankPipLabel}>of {ALL_CLANS.length} in the city</Text>
+          </View>
+        </View>
+
+        {gap && (
+          <Text style={styles.gapLine}>
+            {gap.behind ? (
+              <>
+                <Text style={styles.gapNum}>{gap.points.toLocaleString()}</Text> behind{' '}
+                {gap.clan.emoji} {gap.clan.name}
+              </>
+            ) : (
+              <>
+                <Text style={styles.gapNum}>{gap.points.toLocaleString()}</Text> clear of{' '}
+                {gap.clan.emoji} {gap.clan.name}
+              </>
+            )}
+          </Text>
+        )}
+
+        <View style={styles.headlineRow}>
           <View>
             <Text style={styles.rank}>{avgHp}</Text>
             <Text style={styles.rankSub}>avg HP per member</Text>
@@ -150,10 +219,16 @@ export default function ClanScreen({ navigation }: Props) {
             </Text>
             <Text style={styles.rankSub}>members</Text>
           </View>
+          <View style={styles.divider} />
+          <View>
+            <Text style={styles.rank}>{MY_CLAN.communityStreak}</Text>
+            <Text style={styles.rankSub}>day {CLAN_WORD.toLowerCase()} streak</Text>
+          </View>
         </View>
+
         <Text style={styles.note}>
-          Ranked on Health Points per member, so a bigger {CLAN_WORD.toLowerCase()} has no
-          built-in advantage.
+          {MY_CLAN.hitGoalToday} of {MY_CLAN.memberCount} hit their goal today. Every member's
+          share is their own Health Points — nothing is redistributed.
         </Text>
       </Card>
 
@@ -247,26 +322,6 @@ export default function ClanScreen({ navigation }: Props) {
         recognition — it earns no Health Points and no prize eligibility.
       </Text>
 
-      {/* Friends & family moved here from Profile.
-
-          Two different groups, deliberately kept apart on one screen: the clan
-          is your pincode and it is ranked; friends and family are anywhere in
-          the world and are never ranked. Sitting in the same tab is convenient,
-          not a merge — the friends layer still has no score, no roster and no
-          prize eligibility, and nothing about its data changed by moving. */}
-      <TouchableOpacity
-        style={styles.friendsLink}
-        activeOpacity={0.8}
-        onPress={() => navigation.navigate('Friends')}
-      >
-        <Text style={styles.friendsIcon}>👨‍👩‍👧</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.friendsLabel}>Friends & family</Text>
-          <Text style={styles.friendsSub}>{linkedFriends} connected · never ranked</Text>
-        </View>
-        <Text style={styles.friendsChevron}>›</Text>
-      </TouchableOpacity>
-
       {/* Members */}
       <SectionTitle>Members</SectionTitle>
       <Card style={{ padding: 0 }}>
@@ -331,7 +386,7 @@ export default function ClanScreen({ navigation }: Props) {
                         <Fill
                           key={k}
                           progress={m[k] / topHp}
-                          color={POINTS[k].color}
+                          color={c[k]}
                           style={styles.memberSeg}
                           delay={fillDelay(i)}
                         />
@@ -369,7 +424,7 @@ export default function ClanScreen({ navigation }: Props) {
                       return (
                         <View key={k} style={styles.pillarCol}>
                           <Text style={styles.pillarIcon}>{POINTS[k].icon}</Text>
-                          <Text style={[styles.pillarValue, { color: POINTS[k].color }]}>
+                          <Text style={[styles.pillarValue, { color: c[k] }]}>
                             {value}
                           </Text>
                           <Text style={styles.pillarLabel}>{POINTS[k].short}</Text>
@@ -424,6 +479,16 @@ export default function ClanScreen({ navigation }: Props) {
         create events, but can’t remove each other.
       </Text>
 
+      {/* ── STANDINGS ────────────────────────────────────────────────────
+          Moved here from the Leaderboard tab, which is about individuals.
+          A clan's standing belongs next to the clan.
+
+          This replaced a thin "other clans nearby" fold that ranked on avgHp
+          while the real board ranks on Clan Points — two boards on one app
+          disagreeing about who is winning. There is one board now. */}
+      <SectionTitle>{`${CLAN_WORD} standings`}</SectionTitle>
+      <ClanBoard />
+
       {/* Events */}
       <SectionTitle>Events</SectionTitle>
       {!eventCheck.allowed && <Text style={styles.capNote}>{eventCheck.reason}</Text>}
@@ -444,20 +509,26 @@ export default function ClanScreen({ navigation }: Props) {
         ))}
       </View>
 
-      <Collapsible icon="🏘️" eyebrow="NEARBY" title={`Other ${CLAN_WORD.toLowerCase()}s`} accent={c.move}>
-        {/* `clan`, not `c` — `c` is the palette in this file and shadowing it
-            here silently resolved colours against the clan object. */}
-        {ZONE_COMMUNITIES.map((clan, i) => (
-          <View key={clan.id} style={styles.nearbyRow}>
-            <Text style={styles.nearbyRank}>#{i + 1}</Text>
-            <Text style={styles.nearbyEmoji}>{clan.emoji}</Text>
-            <Text style={[styles.nearbyName, clan.isMine && { color: c.primary }]} numberOfLines={1}>
-              {clan.name}
-            </Text>
-            <Text style={styles.nearbyHp}>{clan.avgHp}</Text>
-          </View>
-        ))}
-      </Collapsible>
+      {/* Friends & family moved here from Profile.
+
+          Two different groups, deliberately kept apart on one screen: the clan
+          is your pincode and it is ranked; friends and family are anywhere in
+          the world and are never ranked. Sitting in the same tab is convenient,
+          not a merge — the friends layer still has no score, no roster and no
+          prize eligibility, and nothing about its data changed by moving. */}
+      <TouchableOpacity
+        style={styles.friendsLink}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('Friends')}
+      >
+        <Text style={styles.friendsIcon}>👨‍👩‍👧</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.friendsLabel}>Friends & family</Text>
+          <Text style={styles.friendsSub}>{linkedFriends} connected · never ranked</Text>
+        </View>
+        <Text style={styles.friendsChevron}>›</Text>
+      </TouchableOpacity>
+
       {/* Invite, at the bottom.
 
           It used to sit second, above the members and the events — the growth
@@ -469,7 +540,11 @@ export default function ClanScreen({ navigation }: Props) {
       <Card style={{ alignItems: 'center' }}>
         {showQr ? (
           <View style={styles.qrBox}>
-            <QRCode value={joinLink} size={180} backgroundColor="#FFFFFF" color="#0A0A12" />
+            {/* Hardcoded black-on-white, deliberately: a QR code is read by a
+                camera, not a person, and scanners want maximum contrast. It must
+                NOT follow the palette. (It used to use #0A0A12, a retired hex —
+                right idea, wrong constant.) */}
+            <QRCode value={joinLink} size={180} backgroundColor="#FFFFFF" color="#000000" />
           </View>
         ) : (
           <TouchableOpacity style={styles.qrPlaceholder} onPress={() => setShowQr(true)}>
@@ -497,7 +572,25 @@ const makeStyles = (colors: Palette) =>
   title: { ...typography.h2, color: colors.text },
   subtitle: { ...typography.caption, color: colors.textDim, marginTop: 2 },
   headline: { marginTop: spacing.md },
-  headlineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  standingLabel: { ...typography.label, color: colors.textFaint },
+  standingValue: { ...typography.display, color: colors.text, marginTop: 2 },
+  rankPips: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  rankPip: { flex: 1, borderWidth: 1, borderRadius: radii.md, paddingVertical: spacing.sm, alignItems: 'center' },
+  rankPipNum: { ...typography.h2 },
+  rankPipLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  gapLine: { ...typography.caption, color: colors.textDim, marginTop: spacing.md },
+  gapNum: { ...typography.captionBold, color: colors.text },
+  headlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    // The gap line sits directly above; without this the rival's name reads as
+    // a caption on "613 avg HP per member".
+    marginTop: spacing.lg,
+    paddingTop: spacing.lg,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
   divider: { width: 1, height: 32, backgroundColor: colors.border },
   rank: { ...typography.h2, color: colors.text },
   rankCap: { ...typography.caption, color: colors.textFaint },
@@ -620,9 +713,4 @@ const makeStyles = (colors: Palette) =>
   secondaryBtnText: { ...typography.bodyBold, color: colors.text },
   audience: { ...typography.tiny, color: colors.textFaint, marginTop: 4 },
 
-  nearbyRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.sm },
-  nearbyRank: { ...typography.captionBold, color: colors.textFaint, width: 24 },
-  nearbyEmoji: { fontSize: 16 },
-  nearbyName: { ...typography.body, color: colors.text, flex: 1 },
-  nearbyHp: { ...typography.captionBold, color: colors.text },
 });

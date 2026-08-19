@@ -151,7 +151,7 @@ export default function TodayScreen() {
       key: 'heart',
       word: POINTS.heart.short,
       icon: POINTS.heart.icon,
-      color: POINTS.heart.color,
+      color: c.heart,
       progress: TODAY_STEPS / goal,
       points: pts.heart,
       detail: (TODAY_STEPS / 1000).toFixed(1) + 'k steps',
@@ -160,7 +160,7 @@ export default function TodayScreen() {
       key: 'mind',
       word: POINTS.mind.short,
       icon: POINTS.mind.icon,
-      color: POINTS.mind.color,
+      color: c.mind,
       progress: SLEEP.lastNight.totalMinutes / SLEEP.targetMinutes,
       points: pts.mind,
       detail: fmtSleep(SLEEP.lastNight.totalMinutes).replace(' ', '') + ' slept',
@@ -169,7 +169,7 @@ export default function TodayScreen() {
       key: 'soul',
       word: POINTS.soul.short,
       icon: POINTS.soul.icon,
-      color: POINTS.soul.color,
+      color: c.soul,
       progress: MEAL_TOTALS.todayCount / MEAL_DAILY_CAP,
       points: pts.soul,
       detail: `${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP} meals`,
@@ -189,7 +189,12 @@ export default function TodayScreen() {
           <Text style={styles.sub}>{profile?.areaName}</Text>
         </View>
         {/* Weather, not the streak. At 7am "is it worth going out now" is the
-            useful thing to say; a streak counter there just nags. */}
+            useful thing to say; a streak counter there just nags.
+
+            The chip is STATUS — a glyph and a temperature. The advice sentence
+            that used to sit under this header now belongs to the coach, which
+            already decides what the single most useful thing to say is. Two
+            components offering advice three lines apart was one too many. */}
         <View
           style={[
             styles.weatherChip,
@@ -201,7 +206,6 @@ export default function TodayScreen() {
         </View>
       </View>
 
-      <Text style={styles.weatherAdvice}>{weather.advice}</Text>
 
       {/* Hero: one headline number, three rings. Nothing else. */}
       <Card style={styles.hero}>
@@ -222,7 +226,7 @@ export default function TodayScreen() {
             <FillOpacity
               key={p.key}
               progress={p.normalised / 100}
-              color={p.color}
+              color={c[p.key]}
               delay={fillDelay(i)}
               style={{ width: `${p.weight * 100}%`, height: '100%' }}
             />
@@ -271,13 +275,13 @@ export default function TodayScreen() {
           icon={POINTS.heart.icon}
           title="Steps"
           value={TODAY_STEPS.toLocaleString()}
-          accent={POINTS.heart.color}
+          accent={c.heart}
         >
           <InteractiveChart
             data={STEP_CHART}
             scale={stepScale}
             onScaleChange={setStepScale}
-            color={POINTS.heart.color}
+            color={c.heart}
             accentColor={c.hype}
             unit="steps"
           />
@@ -301,7 +305,7 @@ export default function TodayScreen() {
           // is "how did I sleep". The consistency figure is still inside, next
           // to the note explaining that it is the part that earns points.
           value={fmtSleep(SLEEP.lastNight.totalMinutes)}
-          accent={POINTS.mind.color}
+          accent={c.mind}
         >
           <InteractiveChart
             data={SLEEP_CHART}
@@ -315,7 +319,7 @@ export default function TodayScreen() {
                   }
                 : { value: fmtSleep(SLEEP.avgMinutes), label: 'average a night' }
             }
-            color={POINTS.mind.color}
+            color={c.mind}
             unit="min"
           />
           <Text style={styles.note}>
@@ -328,7 +332,7 @@ export default function TodayScreen() {
           icon={POINTS.soul.icon}
           title="Meals"
           value={`${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP}`}
-          accent={POINTS.soul.color}
+          accent={c.soul}
         >
           {todayMeals.length > 0 ? (
             <View style={{ gap: spacing.sm }}>
@@ -517,7 +521,6 @@ const makeStyles = (colors: Palette) =>
   },
   weatherIcon: { fontSize: 16 },
   weatherTemp: { ...typography.captionBold, color: colors.text },
-  weatherAdvice: { ...typography.caption, color: colors.textDim, marginBottom: spacing.md },
   heatChip: {
     flexDirection: 'row',
     alignItems: 'center',

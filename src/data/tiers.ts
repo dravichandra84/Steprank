@@ -38,8 +38,47 @@
  */
 
 import { AgeBand, TierKey } from '../types';
+import type { Palette } from '../theme/palettes';
 
 export type { TierKey };
+
+/**
+ * The one five-step ladder, as PALETTE ROLES rather than hexes.
+ *
+ * Tiers and badge rarity deliberately share this vocabulary — Rookie through
+ * Mythic means the same thing in both — so they must not be able to drift
+ * apart, and `RARITY` in badges.ts reads this same map.
+ *
+ * Roles, not colours, because `Tier` used to carry a hardcoded `color` and a
+ * hardcoded two-stop `glow`. Both froze the OLD palette into a data file: Rare
+ * was `#9B7CFF` and every glow ended in `#0A0A12`, neither of which exists in
+ * any palette any more, so the tier tint painted a retired violet over whole
+ * screens in broad daylight. Same failure as `PointMeta.color`, same fix —
+ * the colour comes from the clock.
+ */
+export const LADDER_ROLE: Record<TierKey, keyof Palette> = {
+  rookie: 'primary',
+  regular: 'electric',
+  rare: 'mind',
+  epic: 'hype',
+  mythic: 'gold',
+};
+
+/** The tier's colour in the palette currently on screen. */
+export function ladderColor(key: TierKey, palette: Palette): string {
+  return palette[LADDER_ROLE[key]] as string;
+}
+
+/**
+ * Full-bleed backdrop stops for a tier: its own colour at low alpha, fading
+ * into whatever the current background is.
+ */
+export function ladderGlow(key: TierKey, palette: Palette): [string, string] {
+  // The same alpha reads very differently on the two grounds: 12% of a
+  // saturated colour is a whisper over warm charcoal and a full wash over
+  // cream. Light palettes get roughly half.
+  return [ladderColor(key, palette) + (palette.isLight ? '12' : '1F'), palette.bg];
+}
 
 export interface Tier {
   key: TierKey;
@@ -47,9 +86,6 @@ export interface Tier {
   icon: string;
   /** Cumulative Health Points this year to reach the tier. */
   minYearHp: number;
-  color: string;
-  /** Background gradient for the tier backdrop. */
-  glow: [string, string];
   blurb: string;
 }
 
@@ -87,8 +123,6 @@ export const TIERS: Tier[] = [
     name: 'Rookie',
     icon: '🌱',
     minYearHp: 0,
-    color: '#00F5A0',
-    glow: ['#0A3A28', '#0A0A12'],
     blurb: 'Everyone starts here. Getting the habit going.',
   },
   {
@@ -96,8 +130,6 @@ export const TIERS: Tier[] = [
     name: 'Regular',
     icon: '⚡',
     minYearHp: 8000,
-    color: '#00D9FF',
-    glow: ['#0C2F3A', '#0A0A12'],
     blurb: 'A couple of months of steady days. It has become routine.',
   },
   {
@@ -105,8 +137,6 @@ export const TIERS: Tier[] = [
     name: 'Rare',
     icon: '🔮',
     minYearHp: 18000,
-    color: '#9B7CFF',
-    glow: ['#241C3D', '#0A0A12'],
     blurb: 'A solid year of moving most days. Most people never get here.',
   },
   {
@@ -114,8 +144,6 @@ export const TIERS: Tier[] = [
     name: 'Epic',
     icon: '🔥',
     minYearHp: 45000,
-    color: '#FF2E93',
-    glow: ['#3A0C24', '#0A0A12'],
     blurb: 'A committed year — daily habit plus real training. Genuinely hard.',
   },
   {
@@ -123,8 +151,6 @@ export const TIERS: Tier[] = [
     name: 'Mythic',
     icon: '👑',
     minYearHp: 90000,
-    color: '#FFD43B',
-    glow: ['#3D3312', '#0A0A12'],
     blurb: 'Athlete territory. A full year of serious training. Almost nobody.',
   },
 ];
