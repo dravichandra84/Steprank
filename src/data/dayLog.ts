@@ -286,3 +286,28 @@ function mealActivity(m: MealPost): DayActivity {
   };
 }
 
+/**
+ * Yesterday's total against the day before, and today's against yesterday.
+ *
+ * ── WHY THIS DIDN'T EXIST ─────────────────────────────────────────────────
+ * The app had month-over-month (`monthMomentum`) and nothing at all below it.
+ * A history that lists 119, 98, 109, 84 tells you what happened; it never says
+ * whether you are going up. Day-to-day is the shortest feedback loop the
+ * product has, and it was the one window with no comparison in it.
+ *
+ * ── ONLY GAINS, SAME AS THE MONTH ─────────────────────────────────────────
+ * `monthMomentum` renders nothing on a down month rather than a grey arrow,
+ * because a habit app that reports every dip is a habit app people stop
+ * opening. The same rule binds here: `up` is null unless it is genuinely up.
+ *
+ * Today is compared honestly or not at all — a partial day is always "down" on
+ * a finished one, which would be a lie by 9am — so a day still being lived is
+ * only ever compared once it has actually passed yesterday.
+ */
+export function dayMomentum(days: DayEntry[], index: number): number | null {
+  const day = days[index];
+  const prev = days[index + 1];
+  if (!day || !prev || prev.total <= 0) return null;
+  const delta = day.total - prev.total;
+  return delta > 0 ? delta : null;
+}

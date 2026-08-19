@@ -19,7 +19,7 @@ import {
   VITALS,
 } from '../data/mockData';
 import { DistanceCheck, FitnessVitals, SessionType, WorkoutSession } from '../types';
-import { DayActivity, DayEntry, recentDays } from '../data/dayLog';
+import { DayActivity, DayEntry, dayMomentum, recentDays } from '../data/dayLog';
 import { Fill } from '../components/Fill';
 import { NAP_DAILY_CAP, NAP_POINTS } from '../data/scoring';
 import { POINTS } from '../data/points';
@@ -101,6 +101,7 @@ export default function SessionScreen() {
   // Today's timeline comes from the SAME source as the history below, so the
   // two can never disagree about what happened.
   const today = days[0];
+  const todayUp = dayMomentum(days, 0);
   const todayWorkouts = useMemo(
     () => SESSIONS.filter((s) => s.startedAt.startsWith(MOCK_TODAY)),
     []
@@ -189,6 +190,12 @@ export default function SessionScreen() {
       <View style={styles.dayHead}>
         <Text style={styles.dayTotal}>{today?.total ?? 0}</Text>
         <Text style={styles.dayTotalUnit}>HP today</Text>
+        {/* Day-over-day. Gains only, exactly like monthMomentum — a partial day
+            is always behind a finished one, so reporting the dip would be a lie
+            until the evening. */}
+        {todayUp !== null && (
+          <Text style={[styles.dayDelta, { color: c.primary }]}>↑ {todayUp} on yesterday</Text>
+        )}
         <View style={{ flex: 1 }} />
         <PillarChip kind="heart" value={today?.heart ?? 0} />
         <PillarChip kind="mind" value={today?.mind ?? 0} />
@@ -541,7 +548,7 @@ function DayHistory({
 
   return (
     <View style={{ gap: spacing.md }}>
-      {days.map((d) => (
+      {days.map((d, di) => (
         <Collapsible
           key={d.date}
           icon="🗓️"
@@ -553,6 +560,14 @@ function DayHistory({
           value={`${d.total} HP`}
           accent={c.health}
         >
+          {/* Same gains-only comparison the day header uses, against the day
+              before this one. */}
+          {dayMomentum(days, di) !== null && (
+            <Text style={[styles.momentum, { color: c.primary }]}>
+              ↑ {dayMomentum(days, di)} on the day before
+            </Text>
+          )}
+
           <View style={styles.histCard}>
             {d.activities.length === 0 && (
               <Text style={styles.emptyDay}>Nothing recorded. A rest day counts as one.</Text>
@@ -617,6 +632,8 @@ const makeStyles = (colors: Palette) =>
   dayHead: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs, marginTop: spacing.xl, marginBottom: spacing.sm },
   dayTotal: { ...typography.h1, color: colors.text },
   dayTotalUnit: { ...typography.caption, color: colors.textDim },
+  dayDelta: { ...typography.captionBold, marginLeft: spacing.sm },
+  momentum: { ...typography.captionBold, marginBottom: spacing.sm },
   pChip: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: spacing.sm },
   pChipIcon: { fontSize: 13 },
   pChipValue: { ...typography.captionBold },

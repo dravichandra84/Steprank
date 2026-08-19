@@ -12,6 +12,7 @@ import { useTheme } from '../theme/ThemeContext';
 import {
   ALL_STARS,
   MY_AGE_BAND,
+  MONTH_MOMENTUM,
   MY_HEALTH,
   MY_TIER,
   RankedPerson,
@@ -93,10 +94,11 @@ export default function LeaderboardScreen() {
             </View>
           </View>
 
-          {/* One rank, not two. The clan's standing used to sit alongside this
-              one, which made a screen about individuals also the place you
-              checked on your clan. Clan standings live on the Clan tab now,
-              next to the clan itself. */}
+          {/* Rank and points, side by side, because they are the same fact
+              twice: the points are what earned the rank. As two cards the tier
+              pip had to be drawn on both to keep each one legible on its own —
+              a duplicated badge is a reliable sign that two things were always
+              one thing. */}
           <View style={styles.meRanks}>
             <View style={styles.meRankCol}>
               {/* No rank yet is a real state — you've just moved area. Say
@@ -108,42 +110,46 @@ export default function LeaderboardScreen() {
                 {mine.rank === null ? 'new here' : `your rank · of ${mine.total}`}
               </Text>
             </View>
-          </View>
-        </View>
-
-        {/* ── 2. YOUR POINTS, BROKEN DOWN ─────────────────────────────── */}
-        <View style={styles.hpCard}>
-          <View style={styles.hpTop}>
-            <View>
-              <Text style={styles.hpTotal}>{MY_HEALTH.total.toLocaleString()}</Text>
-              <Text style={styles.hpUnit}>{HEALTH.icon} HEALTH POINTS THIS MONTH</Text>
-            </View>
-            <View style={[styles.tierPip, { borderColor: myTierColor, backgroundColor: myTierColor + '22' }]}>
-              <Text style={styles.tierPipIcon}>{MY_TIER.icon}</Text>
-              <Text style={[styles.tierPipName, { color: myTierColor }]}>{MY_TIER.name}</Text>
+            <View style={styles.meRankDivider} />
+            <View style={styles.meRankCol}>
+              <Text style={styles.meRankBig}>{MY_HEALTH.total.toLocaleString()}</Text>
+              <Text style={styles.meRankLabel}>{HEALTH.icon} HP this month</Text>
             </View>
           </View>
 
-          {POINT_ORDER.map((k, i) => {
-            const meta = POINTS[k];
-            const pct = MY_HEALTH.total ? (MY_HEALTH[k] / MY_HEALTH.total) * 100 : 0;
-            return (
-              <View key={k} style={styles.hpBar}>
-                <Text style={styles.hpBarLabel}>
-                  {meta.icon} {meta.name}
-                </Text>
-                <View style={styles.hpTrack}>
-                  <Fill
-                    progress={pct / 100}
-                    color={c[k]}
-                    style={styles.hpFill}
-                    delay={fillDelay(i)}
-                  />
+          {/* Month-over-month, measured per DAY — the current month is nearly
+              always partial, so comparing totals reports the calendar rather
+              than the person. Only gains render: a down month shows nothing at
+              all, not a grey arrow. See monthMomentum(). */}
+          {MONTH_MOMENTUM.improving && (
+            <Text style={styles.momentum}>
+              <Text style={{ color: c.primary }}>↑ {MONTH_MOMENTUM.deltaPct}%</Text> a day on last
+              month
+            </Text>
+          )}
+
+          <View style={styles.meSplit}>
+            {POINT_ORDER.map((k, i) => {
+              const meta = POINTS[k];
+              const pct = MY_HEALTH.total ? (MY_HEALTH[k] / MY_HEALTH.total) * 100 : 0;
+              return (
+                <View key={k} style={styles.hpBar}>
+                  <Text style={styles.hpBarLabel}>
+                    {meta.icon} {meta.name}
+                  </Text>
+                  <View style={styles.hpTrack}>
+                    <Fill
+                      progress={pct / 100}
+                      color={c[k]}
+                      style={styles.hpFill}
+                      delay={fillDelay(i)}
+                    />
+                  </View>
+                  <Text style={[styles.hpBarValue, { color: pillarInk(k, c) }]}>{MY_HEALTH[k]}</Text>
                 </View>
-                <Text style={[styles.hpBarValue, { color: pillarInk(k, c) }]}>{MY_HEALTH[k]}</Text>
-              </View>
-            );
-          })}
+              );
+            })}
+          </View>
 
           <Text style={styles.resetNote}>
             Points reset in {daysUntilMonthReset()} days · {MY_TIER.name} tier from{' '}
@@ -377,6 +383,9 @@ const makeStyles = (colors: Palette) =>
   meTop: { flexDirection: 'row', alignItems: 'center' },
   meName: { ...typography.h2, color: colors.text },
   meArea: { ...typography.caption, color: colors.textDim, marginTop: 2 },
+  meRankDivider: { width: 1, alignSelf: 'stretch', backgroundColor: colors.border },
+  momentum: { ...typography.caption, color: colors.textDim, marginTop: spacing.md },
+  meSplit: { marginTop: spacing.lg, gap: spacing.sm },
   meRanks: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -388,31 +397,7 @@ const makeStyles = (colors: Palette) =>
   meRankCol: { flex: 1, alignItems: 'center' },
   meRankBig: { ...typography.display, fontSize: 34 },
   meRankLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2, textAlign: 'center' },
-  rankRow: { flexDirection: 'row', gap: spacing.sm },
-  rankCard: {
-    flex: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    padding: spacing.md,
-    alignItems: 'center',
-  },
-  rankEyebrow: { ...typography.label, color: colors.textFaint },
-  rankBig: { ...typography.display, fontSize: 40, marginTop: 2 },
-  rankSub: { ...typography.tiny, color: colors.textFaint },
-  rankCtx: { ...typography.tiny, color: colors.textDim, marginTop: 6, textAlign: 'center' },
 
-  hpCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginTop: spacing.md,
-  },
-  hpTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  hpTotal: { ...typography.h1, color: colors.text },
-  hpUnit: { ...typography.label, color: colors.textFaint, marginTop: 2 },
   tierPip: {
     alignItems: 'center',
     borderWidth: 1,
@@ -471,35 +456,7 @@ const makeStyles = (colors: Palette) =>
   rowSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
   rowHp: { ...typography.bodyBold, color: colors.text },
   rowSplit: { ...typography.tiny, marginTop: 2 },
-  clanEmoji: { fontSize: 22, width: 32, textAlign: 'center' },
 
-  podium: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, marginTop: spacing.md },
-  podiumSpot: { flex: 1, alignItems: 'center' },
-  podiumFirst: { marginBottom: 0 },
-  podiumMedal: { fontSize: 18 },
-  podiumAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceRaised,
-    marginTop: 2,
-  },
-  podiumAvatarFirst: { width: 60, height: 60, borderRadius: 30, borderWidth: 3 },
-  podiumEmoji: { fontSize: 22 },
-  podiumEmojiFirst: { fontSize: 30 },
-  podiumName: { ...typography.tiny, color: colors.text, marginTop: 4, maxWidth: '100%' },
-  podiumHp: { ...typography.captionBold, marginTop: 1 },
-  podiumTier: { fontSize: 11 },
-  podiumBlock: {
-    width: '86%',
-    borderTopLeftRadius: radii.sm,
-    borderTopRightRadius: radii.sm,
-    borderWidth: 1,
-    marginTop: 4,
-  },
   outsideNote: { ...typography.label, color: colors.textFaint, padding: spacing.md, paddingBottom: 0 },
   chaseNote: {
     ...typography.caption,
@@ -507,19 +464,4 @@ const makeStyles = (colors: Palette) =>
     marginTop: spacing.md,
     textAlign: 'center',
   },
-  chevron: { color: colors.textFaint },
-  clanDetail: {
-    backgroundColor: colors.bg,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  clanDetailHead: { ...typography.label, color: colors.textFaint, marginTop: spacing.md },
-  clanDetailNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.sm, lineHeight: 15 },
-  memberRow: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm },
-  memberRank: { ...typography.tiny, color: colors.textFaint, width: 18 },
-  memberName: { ...typography.captionBold, color: colors.text },
-  memberHp: { ...typography.captionBold, color: colors.text },
-  memberShare: { ...typography.tiny, color: colors.textFaint },
 });
