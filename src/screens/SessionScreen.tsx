@@ -70,12 +70,10 @@ function fmtDuration(sec: number) {
  *     data needs an obvious way to go and pull it again, and needs to say how
  *     old what you're looking at is — a stale reading looks exactly like a
  *     fresh one otherwise;
- *   · today first, history second;
- *   · pillar order Heart → Soul → Mind, matching POINT_ORDER and Today.
- *
- * The one thing the user still does by hand is the meal photo, because a
- * camera is the only sensor here a watch doesn't have. It lives in the Soul
- * section, where the points it earns are.
+ *   · then Snap a meal — the ONE thing here a watch cannot do, so it goes
+ *     where a person can reach it rather than below a scroll of sensor data;
+ *   · then today as a chronological timeline, every row openable;
+ *   · then history, from yesterday back.
  */
 export default function SessionScreen() {
   const c = useTheme();
@@ -121,7 +119,11 @@ export default function SessionScreen() {
     if (!shot) return;
     Alert.alert(
       'Photo taken',
-      `Captured at ${shot.takenAt.slice(11, 16)}. Meals are stored once accounts exist — nothing is uploaded yet, and nothing is read from the picture.`
+      `Captured at ${shot.takenAt.slice(11, 16)}. ${
+        mealsLeft > 0
+          ? `That's +${MEAL_POINTS} HP once accounts exist.`
+          : `Today's ${MEAL_DAILY_CAP} are already logged, so this one earns nothing — it is still a record.`
+      } Nothing is uploaded yet, and nothing is read from the picture.`
     );
   };
   const mealsLeft = Math.max(0, MEAL_DAILY_CAP - MEAL_TOTALS.todayCount);
@@ -146,6 +148,30 @@ export default function SessionScreen() {
           <Text style={styles.syncBtnText}>{syncing ? 'Syncing…' : '↻ Sync now'}</Text>
         </TouchableOpacity>
       </View>
+
+      {/* ── SNAP A MEAL ──────────────────────────────────────────────────
+          Directly under Sync now, above the day.
+
+          Everything below this is imported; this is the ONE thing the app
+          needs a person for, so it sits where a person can reach it rather
+          than below a scroll of watch data.
+
+          It is never disabled. The cap limits POINTS, not photographs — and
+          `MEAL_TOTALS.todayCount` equals the cap in the fixtures, so a
+          disabled-at-cap button was a dead control every single day. A tap
+          always opens the camera; the line underneath says what it will earn. */}
+      <TouchableOpacity style={styles.snapTile} activeOpacity={0.85} onPress={snapMeal}>
+        <Text style={styles.snapIcon}>📷</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.snapLabel}>Snap a meal</Text>
+          <Text style={styles.snapSub}>
+            {mealsLeft > 0
+              ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · +${MEAL_POINTS} HP · the photo has to be taken in the app`
+              : `That's ${MEAL_DAILY_CAP} for today — another still logs, it just won't earn. The cap is what keeps the photo worth points.`}
+          </Text>
+        </View>
+        <Text style={styles.snapChevron}>›</Text>
+      </TouchableOpacity>
 
       {/* ── TODAY, IN ORDER ─────────────────────────────────────────────
           Chronological, not grouped by pillar.
@@ -207,26 +233,6 @@ export default function SessionScreen() {
         <Vital label="HRV" value={VITALS.hrvMs} unit="ms" tint={c.heart} />
         <Vital label="Recovery" value={VITALS.cardioRecoveryBpm} unit="bpm in 1 min" tint={c.heart} />
       </View>
-
-      {/* The label is ALWAYS "Snap a meal" — it is the name of the action, and
-          it should not turn into a status message when the allowance is spent.
-          The state lives in the line underneath, where the reason belongs. */}
-      <TouchableOpacity
-        style={[styles.snapTile, mealsLeft === 0 && styles.snapTileSpent]}
-        activeOpacity={0.85}
-        disabled={mealsLeft === 0}
-        onPress={snapMeal}
-      >
-        <Text style={styles.snapIcon}>📷</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.snapLabel}>Snap a meal</Text>
-          <Text style={styles.snapSub}>
-            {mealsLeft > 0
-              ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · the photo has to be taken in the app`
-              : `That's ${MEAL_DAILY_CAP} for today. Back tomorrow — the cap is what keeps the photo worth points.`}
-          </Text>
-        </View>
-      </TouchableOpacity>
 
       {/* ── HISTORY ──────────────────────────────────────────────────────
           One collapsible per date rather than a flat list of workouts. A day
@@ -669,7 +675,7 @@ const makeStyles = (colors: Palette) =>
     borderColor: colors.soul + '55',
     padding: spacing.lg,
   },
-  snapTileSpent: { borderColor: colors.border, opacity: 0.7 },
+  snapChevron: { ...typography.h3, color: colors.textFaint },
   snapIcon: { fontSize: 26 },
   snapLabel: { ...typography.bodyBold, color: colors.text },
   snapSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2, lineHeight: 15 },
@@ -695,14 +701,12 @@ const makeStyles = (colors: Palette) =>
   sleepValue: { ...typography.bodyBold, color: colors.text },
   sleepLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
 
-  actRow: { flexDirection: 'row', alignItems: 'center' },
   actTime: { ...typography.tiny, color: colors.textFaint, width: 40 },
   actDot: { width: 6, height: 6, borderRadius: 3, marginRight: spacing.sm },
   actIcon: { fontSize: 15, width: 22 },
   actLabel: { ...typography.caption, color: colors.text, fontWeight: '700' },
   actDetail: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
   actPoints: { ...typography.captionBold, marginLeft: spacing.sm },
-  actSession: { marginLeft: HISTORY_INDENT, marginTop: spacing.sm, marginBottom: spacing.sm },
   emptyDay: { ...typography.caption, color: colors.textFaint },
   cappedNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
   vitalsFooter: {
