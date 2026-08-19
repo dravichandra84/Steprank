@@ -29,6 +29,8 @@ export type ClanStackParamList = {
   ClanHome: undefined;
   EventDetail: { eventId: string };
   Friends: undefined;
+  /** Find a clan to ask to join, or a person to connect with. */
+  ClanSearch: undefined;
 };
 
 /**

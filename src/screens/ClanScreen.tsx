@@ -21,6 +21,7 @@ import {
   MY_CLAN_MEMBERS,
   MY_CLAN_RANK,
   MY_COMMUNITY,
+  JOIN_REQUESTS,
   ZONE_COMMUNITIES,
 } from '../data/mockData';
 import { HEALTH, POINTS, POINT_ORDER } from '../data/points';
@@ -33,7 +34,9 @@ import {
   COMMUNITY_MEMBER_CAP,
   CLAN_WORD,
   ROLE_META,
+  canAcceptRequest,
   canCreateEvent,
+  canModerateRequests,
   canPromote,
   canRemoveMember,
   clanHighlights,
@@ -153,6 +156,11 @@ export default function ClanScreen({ navigation }: Props) {
     return null;
   }, []);
 
+  const [decided, setDecided] = useState<Record<string, 'accepted' | 'declined'>>({});
+  const pendingRequests = JOIN_REQUESTS.filter((r) => !decided[r.id]);
+  const decide = (id: string, verdict: 'accepted' | 'declined') =>
+    setDecided((d) => ({ ...d, [id]: verdict }));
+
   const eventCheck = canCreateEvent(myRole);
 
   return (
@@ -231,6 +239,65 @@ export default function ClanScreen({ navigation }: Props) {
           share is their own Health Points — nothing is redistributed.
         </Text>
       </Card>
+
+      {/* ── REQUESTS ─────────────────────────────────────────────────────
+          Only the owner and admins see this at all — `canModerateRequests` is
+          the same permission that governs removing a member, so the people who
+          can show someone out are exactly the people who can let them in.
+
+          A request that cannot be accepted still appears, with the reason.
+          Hiding it would leave the requester waiting on a decision nobody was
+          ever shown. */}
+      {canModerateRequests(myRole) && pendingRequests.length > 0 && (
+        <>
+          <View style={styles.sectionHead}>
+            <SectionTitle>Requests to join</SectionTitle>
+            <View style={[styles.badgeDot, { backgroundColor: c.accent }]}>
+              <Text style={styles.badgeDotText}>{pendingRequests.length}</Text>
+            </View>
+          </View>
+          <Card style={{ padding: 0 }}>
+            {pendingRequests.map((r, i) => {
+              const check = canAcceptRequest(myRole, r, MY_CLAN.pincode, MY_CLAN.memberCount);
+              return (
+                <View key={r.id} style={[styles.reqRow, i > 0 && styles.reqRowDivided]}>
+                  <Avatar emoji={r.avatar} size={38} />
+                  <View style={{ flex: 1, marginLeft: spacing.md }}>
+                    <Text style={styles.reqName}>{r.name}</Text>
+                    <Text style={styles.reqSub}>
+                      {r.pincode} · {r.monthHp.toLocaleString()} HP this month
+                    </Text>
+                    {r.note ? <Text style={styles.reqNote}>“{r.note}”</Text> : null}
+                    {!check.allowed && <Text style={styles.reqBlocked}>{check.reason}</Text>}
+                  </View>
+                  <View style={styles.reqActions}>
+                    {check.allowed && (
+                      <TouchableOpacity
+                        style={[styles.reqBtn, { borderColor: c.primary }]}
+                        onPress={() => decide(r.id, 'accepted')}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.reqBtnText, { color: c.primary }]}>Accept</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.reqBtn, { borderColor: c.border }]}
+                      onPress={() => decide(r.id, 'declined')}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.reqBtnText, { color: c.textDim }]}>Decline</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </Card>
+          <Text style={styles.capNote}>
+            {MY_CLAN.memberCount} of {COMMUNITY_MEMBER_CAP} seats taken. Declining is silent —
+            the app never tells someone who turned them down.
+          </Text>
+        </>
+      )}
 
       {/* ── MOVING UP ────────────────────────────────────────────────────
           Who is improving, measured per day against their OWN last month —
@@ -509,6 +576,22 @@ export default function ClanScreen({ navigation }: Props) {
         ))}
       </View>
 
+      {/* Search sits directly above the friends link because the two answer
+          the same question — "how do I add someone?" — from opposite ends:
+          one finds strangers to ask, the other is who you already have. */}
+      <TouchableOpacity
+        style={styles.friendsLink}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('ClanSearch')}
+      >
+        <Text style={styles.friendsIcon}>🔎</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.friendsLabel}>Find {CLAN_WORD.toLowerCase()}s and people</Text>
+          <Text style={styles.friendsSub}>Ask to join · send a request</Text>
+        </View>
+        <Text style={styles.friendsChevron}>›</Text>
+      </TouchableOpacity>
+
       {/* Friends & family moved here from Profile.
 
           Two different groups, deliberately kept apart on one screen: the clan
@@ -572,6 +655,20 @@ const makeStyles = (colors: Palette) =>
   title: { ...typography.h2, color: colors.text },
   subtitle: { ...typography.caption, color: colors.textDim, marginTop: 2 },
   headline: { marginTop: spacing.md },
+  reqRow: { flexDirection: 'row', alignItems: 'flex-start', padding: spacing.md },
+  reqRowDivided: { borderTopWidth: 1, borderTopColor: colors.border },
+  reqName: { ...typography.bodyBold, color: colors.text },
+  reqSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  reqNote: { ...typography.tiny, color: colors.textDim, marginTop: spacing.xs, fontStyle: 'italic' },
+  reqBlocked: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.xs, lineHeight: 15 },
+  reqActions: { gap: spacing.xs, marginLeft: spacing.sm },
+  reqBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+  },
+  reqBtnText: { ...typography.tiny, fontWeight: '800' },
   standingLabel: { ...typography.label, color: colors.textFaint },
   standingValue: { ...typography.display, color: colors.text, marginTop: 2 },
   rankPips: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },

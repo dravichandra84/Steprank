@@ -152,6 +152,10 @@ const NIGHT: Palette = {
  */
 const DAY: Palette = {
   name: 'day',
+  // Soul is hue 47 — gold. It was hue 37, an orange-brown that read as mud on
+  // cream. A brighter yellow is not available here: anything light enough to
+  // read as "yellow" falls under 3:1 on white, so gold at the contrast floor
+  // is the yellowest this ground allows.
   isLight: true,
 
   bg: '#F7F4EF',
@@ -161,7 +165,7 @@ const DAY: Palette = {
   border: '#DFD8CB',
 
   heart: '#E8194F',
-  soul: '#C87B00',
+  soul: '#AD8800',
   mind: '#1D4ED8',
   health: '#00875E',
 
@@ -186,7 +190,7 @@ const DAY: Palette = {
 
   move: '#E8194F',
   sweat: '#E8194F',
-  fuel: '#C87B00',
+  fuel: '#AD8800',
   reset: '#1D4ED8',
   vigor: '#00875E',
 };

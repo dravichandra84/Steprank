@@ -4,6 +4,7 @@ import {
   DistanceCheck,
   Friend,
   FitnessVitals,
+  WatchSync,
   GeoPoint,
   MealPost,
   Pillar,
@@ -30,7 +31,7 @@ import {
   scoreMonth,
 } from './scoring';
 import { TierKey, nextTier, tierFor, tierProgress } from './tiers';
-import { Community, CommunityMember, EventAudience } from './community';
+import { Community, CommunityMember, EventAudience, JoinRequest } from './community';
 import { BADGES, Badge, YearStats, badgeProgress } from './badges';
 
 // Deterministic PRNG so mock data is stable across reloads within a run.
@@ -128,8 +129,12 @@ export const VITALS: FitnessVitals = {
   vo2Max: 42.3,
   vo2MaxUpdatedAt: '2026-08-11',
   restingHeartRate: 58,
+  hrvMs: 46,
+  cardioRecoveryBpm: 24,
+  respiratoryRate: 14.2,
   source: 'Apple Watch',
 };
+
 
 
 // --- Streak ---
@@ -267,6 +272,14 @@ const KORAMANGALA: GeoPoint = { lat: 12.9352, lng: 77.6245 };
 /** Stride length in metres, used to derive distance from raw step count. */
 const STRIDE_M: Record<SessionType, number> = { walk: 0.75, run: 1.15, cycle: 0 };
 
+/**
+ * The day the mock data is pinned to. Phase 1 has no real clock behind it, so
+ * "today" has to be a fixed date — but it must be *named*, not typed inline in
+ * each filter, or "today's" counts silently fall to zero once the real date
+ * moves past it. Phase 2 replaces this with the real current day.
+ */
+export const MOCK_TODAY = '2026-08-16';
+
 /** Tolerance before a session gets flagged for review. */
 const VARIANCE_TOLERANCE_PCT = 15;
 
@@ -307,6 +320,38 @@ function buildSession(
 }
 
 export const SESSIONS: WorkoutSession[] = [
+  // Two on MOCK_TODAY. The Session screen leads with today's workouts, and a
+  // screen whose whole job is "what the watch recorded today" has to have a
+  // today to show — the fixtures used to start at yesterday, so the headline
+  // section rendered empty.
+  buildSession(
+    {
+      id: 's0a',
+      type: 'walk',
+      status: 'verified',
+      startedAt: `${MOCK_TODAY}T07:12:00`,
+      durationSec: 2280,
+      steps: 3760,
+      avgHeartRate: 103,
+      maxHeartRate: 124,
+      points: 112,
+    },
+    2.8
+  ),
+  buildSession(
+    {
+      id: 's0b',
+      type: 'cycle',
+      status: 'verified',
+      startedAt: `${MOCK_TODAY}T13:05:00`,
+      durationSec: 1560,
+      steps: 0,
+      avgHeartRate: 121,
+      maxHeartRate: 147,
+      points: 96,
+    },
+    8.4
+  ),
   buildSession(
     {
       id: 's1',
@@ -1032,13 +1077,20 @@ export const MEALS: MealPost[] = [
   },
 ];
 
+
 /**
- * The day the mock data is pinned to. Phase 1 has no real clock behind it, so
- * "today" has to be a fixed date — but it must be *named*, not typed inline in
- * each filter, or "today's" counts silently fall to zero once the real date
- * moves past it. Phase 2 replaces this with the real current day.
+ * Last successful pull from the watch.
+ *
+ * Phase 1: a fixed timestamp. The Session screen's "Sync now" fakes a refresh
+ * against this — there is no real HealthKit read until Phase 2 (see SPEC.md).
+ * The button exists now because the screen is made entirely of imported data,
+ * and a screen like that needs an obvious way to say "go and get it again".
  */
-export const MOCK_TODAY = '2026-08-16';
+export const WATCH_SYNC: WatchSync = {
+  source: 'Apple Watch',
+  lastSyncedAt: `${MOCK_TODAY}T15:02:00`,
+};
+
 
 export const MEAL_TOTALS = {
   todayCount: MEALS.filter(
@@ -1224,6 +1276,69 @@ export const MY_CLAN_RANK = ZONE_COMMUNITIES.findIndex((c) => c.isMine) + 1;
 
 
 export const COMMUNITY_MEMBER_CAP = 50;
+
+/**
+ * People waiting on the owner or an admin.
+ *
+ * One deliberately has the wrong pincode: the clan is bound to 560034, and a
+ * reviewer needs to be able to see a request they *cannot* accept, with the
+ * reason attached. A queue where every row is acceptable never exercises the
+ * rule that makes clans local.
+ */
+export const JOIN_REQUESTS: JoinRequest[] = [
+  {
+    id: 'jr1',
+    name: 'MorningLark',
+    avatar: '🌤️',
+    pincode: '560034',
+    requestedAt: `${MOCK_TODAY}T08:12:00`,
+    monthHp: 1840,
+    note: 'Walk the lake loop most mornings — would like to join you all.',
+  },
+  {
+    id: 'jr2',
+    name: 'SteadyRupa',
+    avatar: '🚶',
+    pincode: '560034',
+    requestedAt: '2026-08-15T19:40:00',
+    monthHp: 1310,
+  },
+  {
+    id: 'jr3',
+    name: 'FarEast',
+    avatar: '🏙️',
+    pincode: '560066',
+    requestedAt: '2026-08-15T11:02:00',
+    monthHp: 2260,
+    note: 'Moving to Koramangala next month.',
+  },
+];
+
+/**
+ * People who can be found by nickname. Not a directory — see `matchesQuery`.
+ * These are strangers, so nothing about their health is here beyond the tier
+ * and area a leaderboard would already show.
+ */
+export interface SearchablePerson {
+  id: string;
+  name: string;
+  avatar: string;
+  areaName: string;
+  tier: TierKey;
+  /** Already connected, already asked, or open to a request. */
+  link: 'none' | 'requested' | 'linked';
+}
+
+export const SEARCHABLE_PEOPLE: SearchablePerson[] = [
+  { id: 'sp1', name: 'MorningLark', avatar: '🌤️', areaName: 'Koramangala', tier: 'regular', link: 'none' },
+  { id: 'sp2', name: 'RiverHawk', avatar: '🦅', areaName: 'Indiranagar', tier: 'epic', link: 'none' },
+  { id: 'sp3', name: 'QuietMile', avatar: '🚶', areaName: 'Koramangala', tier: 'rare', link: 'linked' },
+  { id: 'sp4', name: 'SteadyRupa', avatar: '🌸', areaName: 'HSR Layout', tier: 'regular', link: 'requested' },
+  { id: 'sp5', name: 'TrailFox', avatar: '🦊', areaName: 'Koramangala', tier: 'rare', link: 'linked' },
+  { id: 'sp6', name: 'NorthMile', avatar: '🧭', areaName: 'Yelahanka', tier: 'regular', link: 'none' },
+  { id: 'sp7', name: 'LakeLoop', avatar: '🦆', areaName: 'Hebbal', tier: 'rookie', link: 'none' },
+];
+
 
 /**
  * Consecutive days where MOST of the clan hit their goal, not all of it.

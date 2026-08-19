@@ -1,35 +1,29 @@
-import { useEffect, useRef, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { Card, ProgressRing, ScreenContainer, StatTile } from '../components/ui';
+import { Card, ScreenContainer } from '../components/ui';
 import { NoRoutePlaceholder, RoutePreview } from '../components/RoutePreview';
 import { MealCard } from '../components/MealCard';
-import { Collapsible, Reveal } from '../components/Collapsible';
-import { radii, spacing, typography, words } from '../theme/theme';
+import { Collapsible } from '../components/Collapsible';
+import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  CO_WORKOUT_MAX_BUDDIES,
-  CO_WORKOUT_MAX_DISTANCE_M,
-  FRIENDS,
   MEALS,
   MEAL_DAILY_CAP,
   MEAL_POINTS,
-  MEAL_RULES,
   MEAL_TOTALS,
   MOCK_TODAY,
   SLEEP,
   fmtSleep,
   SESSIONS,
-  SESSION_TOTALS,
+  WATCH_SYNC,
   VITALS,
 } from '../data/mockData';
-import { DistanceCheck, FitnessVitals, SessionType } from '../types';
+import { DistanceCheck, FitnessVitals, SessionType, WorkoutSession } from '../types';
 import { DayActivity, DayEntry, recentDays } from '../data/dayLog';
 import { Fill } from '../components/Fill';
 import { NAP_DAILY_CAP, NAP_POINTS } from '../data/scoring';
 import { POINTS } from '../data/points';
-import { ACTIVITIES, ACTIVITY_ORDER, ActivityKind, allowanceFor } from '../data/activities';
-import { MY_AGE_BAND } from '../data/mockData';
 
 const TYPE_META: Record<SessionType, { label: string; icon: string }> = {
   walk: { label: 'Walk', icon: '🚶' },
@@ -59,370 +53,269 @@ function fmtDate(iso: string) {
     d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
+/**
+ * Session — what the watch recorded, for today.
+ *
+ * ── WHY THERE IS NO "START A SESSION" BUTTON ──────────────────────────────
+ * There used to be one, with a live timer, a type picker, an activity picker
+ * and a co-workout buddy list. It assumed the user opens this app before
+ * exercising, which is not how a watch-backed product works: people put on a
+ * watch and go. Anything that only counts when you remember to press start
+ * punishes the forgetful and, worse, makes the honest data second-class.
+ *
+ * Everything on this screen is IMPORTED. That single fact drives the layout:
+ *
+ *   · a Sync now control at the top, because a screen made entirely of pulled
+ *     data needs an obvious way to go and pull it again, and needs to say how
+ *     old what you're looking at is — a stale reading looks exactly like a
+ *     fresh one otherwise;
+ *   · today first, history second;
+ *   · pillar order Heart → Soul → Mind, matching POINT_ORDER and Today.
+ *
+ * The one thing the user still does by hand is the meal photo, because a
+ * camera is the only sensor here a watch doesn't have. It lives in the Soul
+ * section, where the points it earns are.
+ */
 export default function SessionScreen() {
   const c = useTheme();
   const styles = useStyles();
   const { width } = useWindowDimensions();
-  // Screen padding (spacing.lg each side) plus Card padding (spacing.lg each side).
-  const cardWidth = width - spacing.lg * 4;
+  const cardWidth = width - spacing.lg * 2;
 
-  const [active, setActive] = useState(false);
-  const [buddies, setBuddies] = useState<string[]>([]);
-  const [type, setType] = useState<SessionType>('walk');
-  const [activity, setActivity] = useState<ActivityKind>('walk');
-  const [elapsed, setElapsed] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const days = useMemo(() => recentDays(14), []);
 
-  // Phase 1 is mock data: heart rate is simulated so the live UI can be designed.
-  // Phase 2 replaces this with a real HealthKit / Health Connect subscription.
-  const [heartRate, setHeartRate] = useState(96);
-
-  useEffect(() => {
-    if (active) {
-      timer.current = setInterval(() => {
-        setElapsed((e) => e + 1);
-        setHeartRate((hr) => {
-          const drift = Math.round((Math.random() - 0.45) * 6);
-          const target = type === 'run' ? 155 : type === 'cycle' ? 135 : 110;
-          return Math.max(70, Math.min(185, hr + drift + (hr < target ? 1 : -1)));
-        });
-      }, 1000);
-    }
-    return () => {
-      if (timer.current) clearInterval(timer.current);
-    };
-  }, [active, type]);
-
-  const start = () => {
-    setElapsed(0);
-    setHeartRate(92);
-    setActive(true);
+  // Phase 1 fakes the pull. The button is real, the HealthKit read is not —
+  // see SPEC.md's phase breakdown before wiring one in.
+  const [syncing, setSyncing] = useState(false);
+  const [syncedAt, setSyncedAt] = useState(WATCH_SYNC.lastSyncedAt);
+  const syncNow = () => {
+    setSyncing(true);
+    setTimeout(() => {
+      setSyncedAt(new Date().toISOString().slice(0, 19));
+      setSyncing(false);
+    }, 900);
   };
-  const stop = () => setActive(false);
 
-  const livePoints = Math.round(elapsed / 60) * (heartRate > 120 ? 2 : 1);
-  const todayMeals = MEALS.filter((m) => m.loggedAt.startsWith(MOCK_TODAY));
+  const todayWorkouts = useMemo(
+    () => SESSIONS.filter((s) => s.startedAt.startsWith(MOCK_TODAY)),
+    []
+  );
+  const todayMeals = useMemo(() => MEALS.filter((m) => m.loggedAt.startsWith(MOCK_TODAY)), []);
   const mealsLeft = Math.max(0, MEAL_DAILY_CAP - MEAL_TOTALS.todayCount);
-  const days = recentDays(14);
 
-  // Mock pace by activity; Phase 2 derives this from real GPS samples.
-  const kmPerHour = type === 'run' ? 9.5 : type === 'cycle' ? 19 : 4.8;
-  const liveDistanceKm = (elapsed / 3600) * kmPerHour;
-  const livePace =
-    liveDistanceKm > 0.02
-      ? (() => {
-          const secPerKm = elapsed / liveDistanceKm;
-          return `${Math.floor(secPerKm / 60)}:${String(Math.round(secPerKm % 60)).padStart(2, '0')}`;
-        })()
-      : '—';
-
-  if (active) {
-    return (
-      <ScreenContainer>
-        <View style={styles.liveHeader}>
-          <View style={styles.recDot} />
-          <Text style={styles.liveLabel}>RECORDING · {TYPE_META[type].label.toUpperCase()}</Text>
-        </View>
-
-        <Card style={styles.liveCard}>
-          <ProgressRing progress={(elapsed % 600) / 600} size={208} strokeWidth={14} color={c.danger}>
-            <Text style={styles.liveTimer}>{fmtDuration(elapsed)}</Text>
-            <Text style={styles.liveTimerLabel}>elapsed</Text>
-          </ProgressRing>
-        </Card>
-
-        <View style={styles.row}>
-          <StatTile label="Heart rate" value={`${heartRate}`} icon="❤️" sub="bpm · live from watch" accent={c.danger} />
-          <StatTile label="Points" value={`${livePoints}`} sub={heartRate > 120 ? '2× cardio zone' : '1× base rate'} accent={c.accent} />
-        </View>
-
-        <View style={styles.row}>
-          <StatTile
-            label="Distance"
-            value={liveDistanceKm.toFixed(2)}
-            sub="km · from GPS"
-            accent={c.text}
-          />
-          <StatTile
-            label="Pace"
-            value={livePace}
-            sub="min/km"
-            accent={c.text}
-          />
-        </View>
-
-        <View style={styles.gpsBar}>
-          <View style={styles.gpsDot} />
-          <Text style={styles.gpsText}>GPS locked · route recording</Text>
-        </View>
-
-        <TouchableOpacity style={styles.stopBtn} onPress={stop} activeOpacity={0.85}>
-          <Text style={styles.stopBtnText}>End session</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.liveHint}>
-          Keep the app open or your watch on your wrist. Sessions ended early still count —
-          they're just worth fewer points.
-        </Text>
-      </ScreenContainer>
-    );
-  }
+  const workoutSecs = todayWorkouts.reduce((t, w) => t + w.durationSec, 0);
+  const workoutKm = todayWorkouts.reduce((t, w) => t + w.distanceKm, 0);
+  const peakToday = todayWorkouts.reduce((m, w) => Math.max(m, w.maxHeartRate ?? 0), 0);
 
   return (
     <ScreenContainer>
-      <Text style={styles.title}>{words.sweat}</Text>
-      <Text style={styles.subtitle}>Verified sessions count toward prizes</Text>
-
-      <Card style={styles.startCard}>
-        <Text style={styles.startPrompt}>Start a session</Text>
-        <View style={styles.typeRow}>
-          {(Object.keys(TYPE_META) as SessionType[]).map((t) => {
-            const activeType = t === type;
-            return (
-              <TouchableOpacity
-                key={t}
-                style={[styles.typeChip, activeType && styles.typeChipActive]}
-                onPress={() => setType(t)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.typeIcon}>{TYPE_META[t].icon}</Text>
-                <Text style={[styles.typeLabel, activeType && styles.typeLabelActive]}>
-                  {TYPE_META[t].label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+      <View style={styles.headRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>Today</Text>
+          <Text style={styles.syncLine}>
+            {WATCH_SYNC.source} · synced {fmtClock(syncedAt)}
+          </Text>
         </View>
-
-        {/* Activity type sits behind a tap: most sessions are a plain walk or
-            run, and putting thirteen options in front of that would slow down
-            the common case to serve the rare one. */}
-        <View style={{ marginTop: spacing.lg }}>
-          <Collapsible
-            icon={ACTIVITIES[activity].icon}
-            title={ACTIVITIES[activity].name}
-            value={ACTIVITIES[activity].bonusHp ? `+${ACTIVITIES[activity].bonusHp} HP` : undefined}
-            accent={c.electric}
-          >
-            <View style={styles.activityGrid}>
-              {ACTIVITY_ORDER.map((k) => {
-                const def = ACTIVITIES[k];
-                const on = k === activity;
-                return (
-                  <TouchableOpacity
-                    key={k}
-                    style={[styles.activityChip, on && styles.activityChipOn]}
-                    onPress={() => setActivity(k)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.activityIcon}>{def.icon}</Text>
-                    <Text style={[styles.activityLabel, on && styles.activityLabelOn]} numberOfLines={1}>
-                      {def.name}
-                    </Text>
-                    <Text style={styles.activityBonus}>
-                      {def.bonusHp ? `+${def.bonusHp}` : '—'}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.activityNote}>
-              {ACTIVITIES[activity].bonusHp
-                ? `+${ACTIVITIES[activity].bonusHp} HP bonus, up to ${allowanceFor(activity, MY_AGE_BAND).label}. ${ACTIVITIES[activity].capReason}`
-                : ACTIVITIES[activity].capReason}
-            </Text>
-            <Text style={styles.activityNote}>
-              Needs {ACTIVITIES[activity].requires.join(', ').replace(/_/g, ' ')} from your
-              watch. Without those it still counts as movement — just no bonus.
-            </Text>
-          </Collapsible>
-        </View>
-
-        <View style={styles.buddyRow}>
-          <Text style={styles.buddyLabel}>With community</Text>
-          <View style={styles.buddyChips}>
-            {FRIENDS.filter((f) => f.status === 'friend').map((f) => {
-              const on = buddies.includes(f.id);
-              return (
-                <TouchableOpacity
-                  key={f.id}
-                  style={[styles.buddyChip, on && styles.buddyChipOn]}
-                  onPress={() =>
-                    setBuddies((b) =>
-                      on
-                        ? b.filter((x) => x !== f.id)
-                        : b.length >= CO_WORKOUT_MAX_BUDDIES
-                        ? b
-                        : [...b, f.id]
-                    )
-                  }
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.buddyEmoji}>{f.avatar}</Text>
-                  <Text style={[styles.buddyName, on && styles.buddyNameOn]}>{f.name}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          {buddies.length > 0 && (
-            <Text style={styles.buddyBonus}>
-              Counts as a joint session if you finish within {CO_WORKOUT_MAX_DISTANCE_M}m of each
-              other
-            </Text>
-          )}
-        </View>
-
-        <TouchableOpacity style={styles.startBtn} onPress={start} activeOpacity={0.85}>
-          <Text style={styles.startBtnText}>Start {TYPE_META[type].label.toLowerCase()}</Text>
+        <TouchableOpacity
+          style={[styles.syncBtn, syncing && styles.syncBtnBusy]}
+          onPress={syncNow}
+          disabled={syncing}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.syncBtnText}>{syncing ? 'Syncing…' : '↻ Sync now'}</Text>
         </TouchableOpacity>
-        <Text style={styles.startHint}>
-          Recorded start to finish in the app, with heart rate — that's what makes it verifiable.
+      </View>
+
+      {/* ── HEART ────────────────────────────────────────────────────────
+          Every movement metric the watch hands over, workout-level first and
+          then the day-level readings. Nothing here is typed by the user. */}
+      <View style={styles.pillarHead}>
+        <Text style={styles.pillarIcon}>{POINTS.heart.icon}</Text>
+        <Text style={[styles.pillarName, { color: c.heart }]}>{POINTS.heart.short}</Text>
+        <Text style={styles.pillarSub}>
+          {todayWorkouts.length} workout{todayWorkouts.length === 1 ? '' : 's'} ·{' '}
+          {fmtDuration(workoutSecs)} · {workoutKm.toFixed(1)} km
+        </Text>
+      </View>
+
+      {todayWorkouts.length === 0 ? (
+        <Card>
+          <Text style={styles.emptyDay}>
+            Nothing from the watch yet today. Everyday walking still counts toward Heart
+            Points — a workout is just the part it recorded separately.
+          </Text>
+        </Card>
+      ) : (
+        todayWorkouts.map((w) => <WorkoutCard key={w.id} session={w} cardWidth={cardWidth} />)
+      )}
+
+      <View style={styles.vitalGrid}>
+        <Vital label="Resting HR" value={VITALS.restingHeartRate} unit="bpm" tint={c.heart} />
+        <Vital label="Peak today" value={peakToday || undefined} unit="bpm" tint={c.heart} />
+        <Vital label="VO₂ max" value={VITALS.vo2Max} unit="ml/kg/min" tint={c.heart} />
+        <Vital label="HRV" value={VITALS.hrvMs} unit="ms" tint={c.heart} />
+        <Vital label="Recovery" value={VITALS.cardioRecoveryBpm} unit="bpm in 1 min" tint={c.heart} />
+        <Vital label="Respiratory" value={VITALS.respiratoryRate} unit="breaths/min" tint={c.heart} />
+      </View>
+      <Text style={styles.vitalsFooter}>
+        From {VITALS.source}. VO₂ max last updated {fmtDate(VITALS.vo2MaxUpdatedAt ?? '')} — it
+        moves slowly, so it is a trend rather than a daily number.
+      </Text>
+
+      {/* ── SOUL ─────────────────────────────────────────────────────────
+          The one place the app asks for something a watch cannot give it. */}
+      <View style={styles.pillarHead}>
+        <Text style={styles.pillarIcon}>{POINTS.soul.icon}</Text>
+        <Text style={[styles.pillarName, { color: c.soul }]}>{POINTS.soul.short}</Text>
+        <Text style={styles.pillarSub}>
+          {MEAL_TOTALS.todayCount}/{MEAL_DAILY_CAP} logged · {MEAL_POINTS} HP each
+        </Text>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.snapTile, mealsLeft === 0 && styles.snapTileSpent]}
+        activeOpacity={0.85}
+        disabled={mealsLeft === 0}
+      >
+        <Text style={styles.snapIcon}>📷</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.snapLabel}>{mealsLeft > 0 ? 'Snap a meal' : "That's today's meals"}</Text>
+          <Text style={styles.snapSub}>
+            {mealsLeft > 0
+              ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · photo must be taken in the app`
+              : `Back to ${MEAL_DAILY_CAP} tomorrow. The cap is what keeps the photo worth points.`}
+          </Text>
+        </View>
+      </TouchableOpacity>
+
+      {todayMeals.map((m) => (
+        <MealCard key={m.id} meal={m} />
+      ))}
+
+      {/* ── MIND ─────────────────────────────────────────────────────────
+          Consistency, never duration — the hours are shown because people
+          want to see them, but the points come from the bedtime. */}
+      <View style={styles.pillarHead}>
+        <Text style={styles.pillarIcon}>{POINTS.mind.icon}</Text>
+        <Text style={[styles.pillarName, { color: c.mind }]}>{POINTS.mind.short}</Text>
+        <Text style={styles.pillarSub}>{fmtSleep(SLEEP.lastNight.totalMinutes)} last night</Text>
+      </View>
+
+      <Card>
+        <View style={styles.sleepRow}>
+          <SleepStat label="Asleep" value={fmtSleep(SLEEP.lastNight.totalMinutes)} />
+          <SleepStat label="Bedtime" value={SLEEP.lastNight.bedtime} />
+          <SleepStat label="Woke" value={SLEEP.lastNight.wakeTime} />
+        </View>
+        <View style={styles.sleepRow}>
+          <SleepStat label="Deep" value={fmtSleep(SLEEP.lastNight.deepMinutes ?? 0)} />
+          <SleepStat label="REM" value={fmtSleep(SLEEP.lastNight.remMinutes ?? 0)} />
+          <SleepStat
+            label="Naps"
+            value={SLEEP.naps.length ? `${SLEEP.naps.length} · ${fmtSleep(SLEEP.naps.reduce((t, n) => t + n.minutes, 0))}` : 'None'}
+          />
+        </View>
+        {SLEEP.naps.map((n) => (
+          <Text key={n.start} style={styles.napLine}>
+            😴 {n.start}–{n.end} · {fmtSleep(n.minutes)} · +{NAP_POINTS} HP
+            {SLEEP.naps.length >= NAP_DAILY_CAP ? ` (${NAP_DAILY_CAP}/day cap)` : ''}
+          </Text>
+        ))}
+        <Text style={styles.cappedNote}>
+          Mind Points come from a consistent bedtime, not from hours slept. The duration is
+          here because it is worth seeing — it is not what is scored.
         </Text>
       </Card>
 
-      {/* Session points and active time moved to Profile, where they sit
-          beside the rest of the month. On this screen they were two monthly
-          figures stranded on a page about starting a workout and reading
-          today's history — a different question, and a different answer. */}
-
-      <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
-        <Collapsible
-          icon="🥑"
-          eyebrow={words.fuel}
-          title="Meals today"
-          value={`${MEAL_TOTALS.todayCount}/${MEAL_DAILY_CAP}`}
-          accent={c.fuel}
-        >
-          {/* A tile, not a pill. This was a small button that — because the
-              cap is 2 and the fixtures log 2 — rendered permanently greyed
-              out with no explanation. It states the allowance, and when it is
-              spent it says so rather than just going dim. */}
-          <TouchableOpacity
-            style={[styles.mealTile, mealsLeft === 0 && styles.mealTileDone]}
-            activeOpacity={0.85}
-            disabled={mealsLeft === 0}
-          >
-            <Text style={styles.mealTileIcon}>{mealsLeft > 0 ? '📷' : '✓'}</Text>
-            <Text style={[styles.mealTileLabel, mealsLeft === 0 && { color: c.textDim }]}>
-              {mealsLeft > 0 ? 'Snap a meal' : 'Both meals logged'}
-            </Text>
-            <Text style={styles.mealTileSub}>
-              {mealsLeft > 0
-                ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · +${MEAL_POINTS} each`
-                : `Back to ${MEAL_DAILY_CAP} tomorrow`}
-            </Text>
-          </TouchableOpacity>
-
-          <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-            {todayMeals.map((m) => (
-              <MealCard key={m.id} meal={m} />
-            ))}
-          </View>
-
-          <Reveal label="How meals are checked">
-            {MEAL_RULES.map((r) => (
-              <View key={r} style={styles.ruleRow}>
-                <Text style={styles.ruleDot}>•</Text>
-                <Text style={styles.ruleText}>{r}</Text>
-              </View>
-            ))}
-          </Reveal>
-        </Collapsible>
-
-
-        {/* "How points work" moved to Settings → About. This screen is where
-            you start a workout; policy copy sitting between your meals and
-            your history was the wrong place to read it. */}
-
-        <Collapsible
-          icon={POINTS.mind.icon}
-          eyebrow="SLEEP"
-          title="Last night"
-          value={fmtSleep(SLEEP.lastNight.totalMinutes)}
-          accent={c.mind}
-        >
-          <View style={styles.sleepRow}>
-            <View style={styles.sleepCell}>
-              <Text style={styles.sleepValue}>{fmtSleep(SLEEP.lastNight.totalMinutes)}</Text>
-              <Text style={styles.sleepLabel}>asleep</Text>
-            </View>
-            <View style={styles.sleepCell}>
-              <Text style={styles.sleepValue}>
-                {SLEEP.lastNight.bedtime}–{SLEEP.lastNight.wakeTime}
-              </Text>
-              <Text style={styles.sleepLabel}>in bed</Text>
-            </View>
-            <View style={styles.sleepCell}>
-              <Text style={[styles.sleepValue, { color: c.mind }]}>
-                {SLEEP.consistencyScore}%
-              </Text>
-              <Text style={styles.sleepLabel}>steady</Text>
-            </View>
-          </View>
-
-          {/* Quality is shown, never scored. Deep and REM are what the watch
-              reports; they are here because a person is entitled to their own
-              measurements, not because they earn anything. */}
-          <View style={styles.qualityRow}>
-            {[
-              { label: 'Deep', mins: SLEEP.lastNight.deepMinutes ?? 0 },
-              { label: 'REM', mins: SLEEP.lastNight.remMinutes ?? 0 },
-              {
-                label: 'Light',
-                mins:
-                  SLEEP.lastNight.totalMinutes -
-                  (SLEEP.lastNight.deepMinutes ?? 0) -
-                  (SLEEP.lastNight.remMinutes ?? 0),
-              },
-            ].map((stage) => (
-              <View key={stage.label} style={{ flex: 1 }}>
-                <View style={styles.qualityTrack}>
-                  <Fill
-                    progress={stage.mins / Math.max(1, SLEEP.lastNight.totalMinutes)}
-                    color={c.mind}
-                    style={styles.qualityFill}
-                  />
-                </View>
-                <Text style={styles.qualityLabel}>
-                  {stage.label} · {fmtSleep(stage.mins)}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          {SLEEP.naps.length > 0 && (
-            <View style={styles.napBlock}>
-              <Text style={styles.napHead}>NAPS TODAY</Text>
-              {SLEEP.naps.map((n) => (
-                <View key={n.start} style={styles.napRow}>
-                  <Text style={styles.napTime}>
-                    {n.start}–{n.end}
-                  </Text>
-                  <Text style={styles.napDur}>{fmtSleep(n.minutes)}</Text>
-                  <Text style={[styles.napPts, { color: c.mind }]}>+{NAP_POINTS}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <Text style={styles.sleepNote}>
-            Points come from a steady bedtime, never from how long you slept — a short night
-            costs you nothing. Naps add {NAP_POINTS} each, up to {NAP_DAILY_CAP} a day, and are
-            never scored by length either.
-          </Text>
-        </Collapsible>
-
-        {/* ── HISTORY ───────────────────────────────────────────────────
-            One collapsible per date rather than a flat list of workouts.
-            Workouts were the only thing here, which made the screen say a
-            day was a workout — but a day is also what you ate, when you
-            slept, and the walking you did without pressing start. Every row
-            carries its own time and points and is tinted by pillar. */}
-        <DayHistory days={days} vitals={VITALS} cardWidth={cardWidth} />
-      </View>
+      {/* ── HISTORY ──────────────────────────────────────────────────────
+          One collapsible per date rather than a flat list of workouts. A day
+          is also what you ate, when you slept, and the walking you did
+          without pressing start. Every row carries its time and points and is
+          tinted by pillar. */}
+      <Text style={styles.historyHead}>History</Text>
+      <DayHistory days={days} vitals={VITALS} cardWidth={cardWidth} />
     </ScreenContainer>
   );
+}
+
+/** One imported reading. Renders nothing at all when the watch didn't send it. */
+function Vital({
+  label,
+  value,
+  unit,
+  tint,
+}: {
+  label: string;
+  value?: number;
+  unit: string;
+  tint: string;
+}) {
+  const styles = useStyles();
+  if (value === undefined) return null;
+  return (
+    <View style={styles.vital}>
+      <Text style={[styles.vitalValue, { color: tint }]}>{value}</Text>
+      <Text style={styles.vitalUnit}>{unit}</Text>
+      <Text style={styles.vitalLabel}>{label}</Text>
+    </View>
+  );
+}
+
+function SleepStat({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={styles.sleepValue}>{value}</Text>
+      <Text style={styles.sleepLabel}>{label}</Text>
+    </View>
+  );
+}
+
+/** One imported workout, with every metric the watch attached to it. */
+function WorkoutCard({ session, cardWidth }: { session: WorkoutSession; cardWidth: number }) {
+  const c = useTheme();
+  const styles = useStyles();
+  const meta = TYPE_META[session.type];
+  const endedAt = new Date(new Date(session.startedAt).getTime() + session.durationSec * 1000);
+
+  return (
+    <Card>
+      <View style={styles.wRow}>
+        <Text style={styles.wIcon}>{meta.icon}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.wTitle}>{meta.label}</Text>
+          <Text style={styles.wTime}>
+            {session.startedAt.slice(11, 16)}–
+            {`${endedAt.getHours()}`.padStart(2, '0')}:{`${endedAt.getMinutes()}`.padStart(2, '0')}
+            {' · '}
+            {fmtDuration(session.durationSec)}
+          </Text>
+        </View>
+        <Text style={[styles.wPoints, { color: c.heart }]}>+{session.points}</Text>
+      </View>
+
+      <View style={styles.wMetrics}>
+        <Vital label="Distance" value={session.distanceKm} unit="km" tint={c.text} />
+        {session.steps > 0 && <Vital label="Steps" value={session.steps} unit="" tint={c.text} />}
+        <Vital label="Avg HR" value={session.avgHeartRate} unit="bpm" tint={c.text} />
+        <Vital label="Peak HR" value={session.maxHeartRate} unit="bpm" tint={c.text} />
+      </View>
+
+      {session.route ? (
+        <RoutePreview route={session.route} width={cardWidth - spacing.lg * 2} height={90} />
+      ) : (
+        <NoRoutePlaceholder width={cardWidth - spacing.lg * 2} height={90} />
+      )}
+      {session.distanceCheck && (
+        <DistanceCheckRow check={session.distanceCheck} type={session.type} />
+      )}
+    </Card>
+  );
+}
+
+/** '2026-08-16T15:02:00' -> '15:02'. */
+function fmtClock(iso: string): string {
+  return iso.slice(11, 16);
 }
 
 // SessionRow is gone: a workout is a row in the day history now, and its
@@ -594,133 +487,85 @@ function dayLabel(date: string): string {
 
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
-  activityGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  activityChip: {
-    width: '31%',
-    alignItems: 'center',
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  syncLine: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  syncBtn: {
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceRaised,
-  },
-  activityChipOn: { borderColor: colors.electric, backgroundColor: colors.electric + '22' },
-  activityIcon: { fontSize: 20 },
-  activityLabel: { ...typography.tiny, color: colors.textDim, marginTop: 2 },
-  activityLabelOn: { color: colors.electric },
-  activityBonus: { ...typography.tiny, color: colors.textFaint },
-  activityNote: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md },
-  title: { ...typography.h2, color: colors.text },
-  subtitle: { ...typography.caption, color: colors.textDim, marginTop: 2 },
-  row: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.md },
-
-  startCard: { marginTop: spacing.lg, alignItems: 'stretch' },
-  startPrompt: { ...typography.h3, color: colors.text, marginBottom: spacing.md },
-  typeRow: { flexDirection: 'row', gap: spacing.sm },
-  typeChip: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  typeChipActive: { borderColor: colors.primary, backgroundColor: colors.primary + '1A' },
-  typeIcon: { fontSize: 22 },
-  typeLabel: { ...typography.captionBold, color: colors.textDim, marginTop: 4 },
-  typeLabelActive: { color: colors.primary },
-  startBtn: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.primary,
     borderRadius: radii.pill,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.primary,
+    backgroundColor: colors.primary + '14',
   },
-  startBtnText: { ...typography.h3, color: colors.bg },
-  startHint: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md, textAlign: 'center' },
+  syncBtnBusy: { opacity: 0.55 },
+  syncBtnText: { ...typography.captionBold, color: colors.primary },
 
-  liveHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md },
-  recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
-  liveLabel: { ...typography.tiny, color: colors.danger, letterSpacing: 1 },
-  liveCard: { alignItems: 'center', paddingVertical: spacing.xl },
-  liveTimer: { fontSize: 40, fontWeight: '800', color: colors.text, letterSpacing: -1 },
-  liveTimerLabel: { ...typography.caption, color: colors.textDim, marginTop: 2 },
-  stopBtn: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.danger,
-    borderRadius: radii.pill,
-    paddingVertical: spacing.lg,
-    alignItems: 'center',
-  },
-  stopBtnText: { ...typography.h3, color: colors.bg },
-  liveHint: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md, textAlign: 'center' },
-
-
-  ruleRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xs },
-  ruleDot: { color: colors.primary, ...typography.body },
-  ruleText: { ...typography.caption, color: colors.textDim, flex: 1 },
-
-  buddyRow: { marginTop: spacing.lg },
-  buddyLabel: { ...typography.tiny, color: colors.textDim, textTransform: 'uppercase', letterSpacing: 0.6 },
-  buddyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
-  buddyChip: {
+  pillarHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 6,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceRaised,
+    gap: spacing.sm,
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+  },
+  pillarIcon: { fontSize: 18 },
+  pillarName: { ...typography.label },
+  pillarSub: { ...typography.tiny, color: colors.textFaint, flex: 1, textAlign: 'right' },
+
+  vitalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
+  vital: {
+    // Fixed basis, no grow: with flexGrow the last tile on a row stretched to
+    // fill it, so a 4-metric workout rendered three normal tiles and one
+    // full-width one that looked like a different kind of thing.
+    flexGrow: 0,
+    flexBasis: '31.5%',
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
     borderWidth: 1,
     borderColor: colors.border,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
   },
-  buddyChipOn: { borderColor: colors.primary, backgroundColor: colors.primary + '1A' },
-  buddyEmoji: { fontSize: 14 },
-  buddyName: { ...typography.tiny, color: colors.textDim },
-  buddyNameOn: { color: colors.primary },
-  buddyBonus: { ...typography.caption, color: colors.primary, marginTop: spacing.sm },
+  vitalValue: { ...typography.h3, color: colors.text },
+  vitalUnit: { ...typography.tiny, color: colors.textFaint },
+  vitalLabel: { ...typography.tiny, color: colors.textDim, marginTop: 2 },
 
-  mealTile: {
+  snapTile: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: spacing.lg,
+    gap: spacing.md,
+    backgroundColor: colors.surface,
     borderRadius: radii.lg,
     borderWidth: 1,
-    borderColor: colors.primary + '77',
-    backgroundColor: colors.primary + '1A',
-    minHeight: 96,
+    borderColor: colors.soul + '55',
+    padding: spacing.lg,
   },
-  mealTileDone: { borderColor: colors.border, backgroundColor: colors.surfaceHigh },
-  mealTileIcon: { fontSize: 26 },
-  mealTileLabel: { ...typography.bodyBold, color: colors.primary, marginTop: spacing.xs },
-  mealTileSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  snapTileSpent: { borderColor: colors.border, opacity: 0.7 },
+  snapIcon: { fontSize: 26 },
+  snapLabel: { ...typography.bodyBold, color: colors.text },
+  snapSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2, lineHeight: 15 },
+
+  napLine: { ...typography.caption, color: colors.textDim, marginTop: spacing.md },
+
+  historyHead: { ...typography.h3, color: colors.text, marginTop: spacing.xl, marginBottom: spacing.sm },
+
+  wRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  wIcon: { fontSize: 26 },
+  wTitle: { ...typography.bodyBold, color: colors.text },
+  wTime: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
+  wPoints: { ...typography.h3 },
+  wMetrics: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginVertical: spacing.md },
+
+  title: { ...typography.h2, color: colors.text },
+
+
+
+
+
+
 
   sleepRow: { flexDirection: 'row', marginBottom: spacing.lg },
-  sleepCell: { flex: 1, alignItems: 'center' },
   sleepValue: { ...typography.bodyBold, color: colors.text },
   sleepLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
-  qualityRow: { flexDirection: 'row', gap: spacing.sm },
-  qualityTrack: {
-    height: 5,
-    borderRadius: radii.pill,
-    backgroundColor: colors.neutral,
-    overflow: 'hidden',
-  },
-  qualityFill: { height: '100%', borderRadius: radii.pill },
-  qualityLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 4 },
-  napBlock: {
-    marginTop: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  napHead: { ...typography.tiny, color: colors.textFaint, letterSpacing: 1, marginBottom: spacing.sm },
-  napRow: { flexDirection: 'row', alignItems: 'center' },
-  napTime: { ...typography.caption, color: colors.text, flex: 1 },
-  napDur: { ...typography.caption, color: colors.textDim, marginRight: spacing.md },
-  napPts: { ...typography.captionBold },
-  sleepNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
 
   actRow: { flexDirection: 'row', alignItems: 'center' },
   actTime: { ...typography.tiny, color: colors.textFaint, width: 40 },
@@ -742,21 +587,6 @@ const makeStyles = (colors: Palette) =>
   },
 
 
-  gpsBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.md,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surface,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignSelf: 'center',
-  },
-  gpsDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
-  gpsText: { ...typography.caption, color: colors.textDim },
 
   checkWrap: {
     flexDirection: 'row',
@@ -771,12 +601,4 @@ const makeStyles = (colors: Palette) =>
   checkTitle: { ...typography.captionBold },
   checkText: { ...typography.caption, color: colors.textDim, flex: 1, marginTop: 1 },
 
-  sessionRow: { flexDirection: 'row', alignItems: 'center' },
-  sessionIcon: { fontSize: 28 },
-  sessionTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  sessionTitle: { ...typography.bodyBold, color: colors.text },
-  sessionMeta: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
-  sessionStats: { ...typography.caption, color: colors.textDim, marginTop: 2 },
-  sessionPoints: { ...typography.h3, color: colors.accent },
-  sessionPointsLabel: { ...typography.tiny, color: colors.textFaint },
 });

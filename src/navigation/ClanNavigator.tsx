@@ -3,6 +3,7 @@ import { useTheme } from '../theme/ThemeContext';
 import ClanScreen from '../screens/ClanScreen';
 import EventDetailScreen from '../screens/EventDetailScreen';
 import FriendsScreen from '../screens/FriendsScreen';
+import ClanSearchScreen from '../screens/ClanSearchScreen';
 import { ClanStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<ClanStackParamList>();
@@ -25,6 +26,7 @@ export default function ClanNavigator() {
       <Stack.Screen name="ClanHome" component={ClanScreen} options={{ headerShown: false }} />
       <Stack.Screen name="EventDetail" component={EventDetailScreen} options={{ title: 'Event' }} />
       <Stack.Screen name="Friends" component={FriendsScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ClanSearch" component={ClanSearchScreen} options={{ title: 'Search' }} />
     </Stack.Navigator>
   );
 }

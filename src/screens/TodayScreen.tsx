@@ -46,6 +46,7 @@ import { HEALTH, POINTS } from '../data/points';
 import { multiplierFor } from '../data/multiplier';
 import { currentWeather } from '../data/weather';
 import { coachNudge } from '../data/coach';
+import { dayIndexOf } from '../data/practice';
 import { displayName } from '../data/identity';
 import { TodayStackParamList } from '../navigation/types';
 
@@ -110,6 +111,7 @@ export default function TodayScreen() {
     idleHours: MOVEMENT_TOTALS.idleHours,
     weather,
     isRestDay: STREAK.last7Days[STREAK.last7Days.length - 1]?.isRestDay ?? false,
+    dayIndex: dayIndexOf(),
   });
   const [dismissed, setDismissed] = useState<string | null>(null);
 

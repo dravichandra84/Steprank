@@ -515,3 +515,91 @@ export function canCheckIn(
   }
   return { allowed: true };
 }
+
+// ══════════════════════════ JOIN REQUESTS ══════════════════════════
+
+/**
+ * Someone asking to join a clan.
+ *
+ * ── WHY REQUESTS EXIST ALONGSIDE THE JOIN CODE ────────────────────────────
+ * A clan already has a code that lets anyone in the pincode join instantly
+ * (`isOpen`). That is the right default for a neighbourhood group whose whole
+ * premise is that its members are neighbours. But a clan is capped at 50 and
+ * bound to one pincode, so the seats are genuinely scarce, and a closed clan
+ * needs a way to say "ask first" that is not just a code you decline to share.
+ *
+ * The moderation rule is the one already in PERMISSIONS: `approve_request` is
+ * owner and admin. Nothing new is invented here — an admin who can remove a
+ * member can also decide who gets in, and a plain member can do neither.
+ */
+export interface JoinRequest {
+  id: string;
+  /** The person asking. */
+  name: string;
+  avatar: string;
+  /** Their pincode, so the reviewer can see it matches before admitting them. */
+  pincode: string;
+  requestedAt: string;
+  /** Health Points this month, so the decision is informed rather than a name. */
+  monthHp: number;
+  /** Optional note from the requester. Fixed-length, never free-form chat. */
+  note?: string;
+}
+
+/** Whether this role may accept or decline join requests at all. */
+export function canModerateRequests(role: CommunityRole): boolean {
+  return can(role, 'approve_request');
+}
+
+/**
+ * Whether a specific request can be accepted right now.
+ *
+ * Two things can block it even for an owner, and both are rules that already
+ * exist elsewhere in this file: the 50-member cap, and the pincode binding.
+ * Checking them here rather than at the tap site is what stops the cap from
+ * being enforced in one place and forgotten in another.
+ */
+export function canAcceptRequest(
+  role: CommunityRole,
+  request: JoinRequest,
+  clanPincode: string,
+  memberCount: number
+): ActionCheck {
+  if (!canModerateRequests(role)) {
+    return { allowed: false, reason: 'Only the owner and admins can admit people.' };
+  }
+  if (request.pincode !== clanPincode) {
+    return {
+      allowed: false,
+      reason: `${request.name} is in ${request.pincode}. Clans are bound to one pincode — they'd need to start one there.`,
+    };
+  }
+  if (memberCount >= COMMUNITY_MEMBER_CAP) {
+    return {
+      allowed: false,
+      reason: `This clan is full at ${COMMUNITY_MEMBER_CAP}. Someone has to leave before anyone else can join.`,
+    };
+  }
+  return { allowed: true };
+}
+
+// ══════════════════════════ SEARCH ══════════════════════════
+
+/**
+ * Search is deliberately narrow.
+ *
+ * You can find a CLAN by name, area or pincode, and a PERSON by their public
+ * nickname. That is all. There is no browsing of people by score, no "users
+ * near you" list, and no way to page through everyone — docs/PRODUCT-NOTES.md
+ * treats a searchable directory of health data as a thing to avoid, and the
+ * friends layer is unranked precisely so it can't become one.
+ *
+ * So: a query returns matches, an empty query returns nothing at all. That
+ * last part is the important half — an empty search box that lists strangers
+ * is a directory, and this isn't one.
+ */
+export function matchesQuery(haystack: string[], query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return false;
+  return haystack.some((h) => h.toLowerCase().includes(q));
+}

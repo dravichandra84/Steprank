@@ -40,6 +40,7 @@
  */
 
 import { Weather } from './weather';
+import { practiceFor } from './practice';
 
 export type NudgeKind =
   /** A long streak plus a heavy recent load. The one that says stop. */
@@ -54,6 +55,8 @@ export type NudgeKind =
   | 'window'
   /** Heat, rain or a storm. The one weather state that outranks progress talk. */
   | 'conditions'
+  /** Yoga or breathing — the gentle thing, offered when more of the same isn't it. */
+  | 'practice'
   /** Something actually went well. Rare on purpose. */
   | 'celebrate'
   /** Before the day starts. Says nothing about today, because there is no today yet. */
@@ -100,6 +103,14 @@ export interface CoachInput {
   weather: Pick<Weather, 'goodToGo' | 'icon' | 'advice' | 'caution'>;
   /** True when today is already logged as a rest day. */
   isRestDay: boolean;
+  /**
+   * Day of the year, used to rotate the practice prompt.
+   *
+   * Deterministic rather than random: advice that changes every time the
+   * screen re-renders reads as generated, and a user who wants to act on a
+   * suggestion should still find it there a minute later.
+   */
+  dayIndex: number;
 }
 
 /** The 6am anchor from friends.ts. Before this, the day hasn't started. */
@@ -158,13 +169,18 @@ export function coachNudge(input: CoachInput): Nudge | null {
   // number, and a coach that leads with the number in a storm is not a coach.
   // Still silent before 6am, like everything else that describes today.
   if (input.weather.caution && input.hour >= DAY_STARTS_AT_HOUR) {
+    // Heat is the one caution with something useful to add: the advice is
+    // "take water", and the reason people don't is that thirst arrives late.
+    const hydration = input.weather.goodToGo
+      ? ` ${practiceFor(input.dayIndex, 'hydration').text}`
+      : '';
     candidates.push({
       // Stable across the whole spell, so dismissing it keeps it dismissed
       // rather than returning on the next render.
       id: `conditions-${input.weather.advice}`,
       kind: 'conditions',
       icon: input.weather.icon,
-      text: `${input.weather.advice}.`,
+      text: `${input.weather.advice}.${hydration}`,
       priority: 90,
     });
   }
@@ -201,7 +217,31 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 5. Idle hours. The prompt PRODUCT-NOTES asked to keep gentle. ────────
+  // ── 5. Yoga or breathing.
+  //
+  // Offered on a rest day, or after a heavy week where the honest advice is
+  // not "do more of that". This is the only nudge that suggests an activity
+  // the app scores but the watch cannot start on its own, which is why it
+  // exists at all: without it, Mind and the gentler half of Heart are things
+  // the coach never mentions.
+  //
+  // It sits BELOW "close to a full day" deliberately. Someone twelve points
+  // from a full day wants to hear that, not a suggestion to sit down.
+  if (
+    input.hour >= DAY_STARTS_AT_HOUR &&
+    (input.isRestDay || input.activeDaysLast7 >= 5)
+  ) {
+    const p = practiceFor(input.dayIndex, input.isRestDay ? 'yoga' : undefined);
+    candidates.push({
+      id: `practice-${p.id}`,
+      kind: 'practice',
+      icon: p.icon,
+      text: p.text,
+      priority: 50,
+    });
+  }
+
+  // ── 6. Idle hours. The prompt PRODUCT-NOTES asked to keep gentle. ────────
   // Phrased as the shape of the day, not as an accusation about it.
   if (input.idleHours >= IDLE_HOURS_WORTH_SAYING && input.hour < 20) {
     candidates.push({
@@ -213,7 +253,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 6. A good window. Lowest actionable priority — it is an invitation
+  // ── 7. A good window. Lowest actionable priority — it is an invitation
   //      rather than something that needs acting on now.
   //
   //      This carries weather.ts's own sentence rather than a second one
@@ -230,7 +270,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 7. Celebrate, only when the day is genuinely done. ───────────────────
+  // ── 8. Celebrate, only when the day is genuinely done. ───────────────────
   if (remaining === 0) {
     candidates.push({
       id: 'done',
@@ -243,7 +283,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 8. Before the day starts. ───────────────────────────────────────────
+  // ── 9. Before the day starts. ───────────────────────────────────────────
   // Every nudge above reasons about progress so far, and at 4am there isn't
   // any — "76 points to go" at that hour is a false accusation, which is the
   // whole reason for the 6am anchor.

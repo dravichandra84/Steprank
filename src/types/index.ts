@@ -267,12 +267,41 @@ export interface DayMovement {
  * VO2max) rather than typed by the user — a self-entered number is unverifiable
  * and would undermine the whole point of verified sessions.
  */
+/**
+ * What the watch hands over that isn't tied to one workout.
+ *
+ * Everything here is MEASURED and imported. Nothing is self-reported and
+ * nothing describes a body: no weight, no composition, no calorie figure.
+ * docs/PRODUCT-NOTES.md treats that as a hard line rather than a preference,
+ * and a screen that lists every metric the watch offers is exactly where it
+ * would get crossed by accident.
+ */
 export interface FitnessVitals {
   vo2Max?: number;
   vo2MaxUpdatedAt?: string;
   restingHeartRate?: number;
+  /** Heart rate variability, in milliseconds. */
+  hrvMs?: number;
+  /** How far the heart rate dropped in the minute after the last workout. */
+  cardioRecoveryBpm?: number;
+  /** Breaths per minute, measured during sleep. */
+  respiratoryRate?: number;
   /** Where the reading came from, shown in the UI so users know it wasn't guessed. */
   source: string;
+}
+
+/**
+ * The state of the link to the watch.
+ *
+ * Phase 1 mocks the sync itself, but the SHAPE is the real one: a source, a
+ * timestamp, and nothing else. The Session screen shows the timestamp because
+ * a screen made entirely of imported data has to say how old that data is —
+ * otherwise a stale reading looks identical to a fresh one.
+ */
+export interface WatchSync {
+  source: string;
+  /** ISO timestamp of the last successful sync. */
+  lastSyncedAt: string;
 }
 
 /** Prize-eligible board: ranked on points from verified sessions only. */

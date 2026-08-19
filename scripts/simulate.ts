@@ -715,6 +715,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 2,
     activeDaysLast7: 7,
     idleHours: 4,
+    dayIndex: 231,
     weather: { goodToGo: true, icon: '☀️', advice: 'Cooling off. Good time for a walk', caution: false },
     isRestDay: false,
   };
@@ -736,6 +737,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 1,
     activeDaysLast7: 3,
     idleHours: 0,
+    dayIndex: 231,
     weather: { goodToGo: true, icon: '☀️', advice: 'Good window before it warms up', caution: false },
     isRestDay: false,
   };
@@ -762,6 +764,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 0,
     activeDaysLast7: 2,
     idleHours: 0,
+    dayIndex: 231,
     // A calm evening, not a wet one: rain and heat are cautions now, and a
     // caution always speaks. Silence has to be reachable on an ordinary day.
     weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false },
@@ -786,6 +789,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 0,
     activeDaysLast7: 2,
     idleHours: 0,
+    dayIndex: 231,
     weather: { goodToGo: true, icon: '⛅', advice: 'Hottest part of the day — take water', caution: true },
     isRestDay: false,
   };
@@ -797,7 +801,54 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
   });
 }
 
-// 7. ...but rest still outranks the weather. A storm is a reason to train
+// 7. Yoga/breathing is offered on a rest day — and it is the ONE nudge that
+//    suggests something the watch can't start by itself, so without it the
+//    gentler half of the product is something the coach never mentions.
+{
+  const resting = {
+    hour: 11,
+    todayPoints: 20,
+    idealPoints: 100,
+    streakDays: 4,
+    freezeDaysAvailable: 1,
+    activeDaysLast7: 4,
+    idleHours: 0,
+    dayIndex: 231,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false },
+    isRestDay: true,
+  };
+  const n = coachNudge(resting);
+  checks.push({
+    label: 'Rest day offers a practice',
+    pass: n?.kind === 'practice',
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 8. But it never displaces a nearly-complete day. Someone twelve points off
+//    wants to hear that, not a suggestion to sit down.
+{
+  const nearlyThere = {
+    hour: 16,
+    todayPoints: 88,
+    idealPoints: 100,
+    streakDays: 4,
+    freezeDaysAvailable: 0,
+    activeDaysLast7: 6,
+    idleHours: 0,
+    dayIndex: 231,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cooling off. Good time for a walk', caution: false },
+    isRestDay: false,
+  };
+  const n = coachNudge(nearlyThere);
+  checks.push({
+    label: 'Practice yields to "almost done"',
+    pass: n?.kind === 'close',
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 9. ...but rest still outranks the weather. A storm is a reason to train
 //    indoors; ten days on the trot is a reason to stop entirely.
 {
   const stormyAndSpent = {
@@ -808,6 +859,7 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     freezeDaysAvailable: 1,
     activeDaysLast7: 7,
     idleHours: 0,
+    dayIndex: 231,
     weather: { goodToGo: false, icon: '⛈️', advice: 'Indoor session is the better call', caution: true },
     isRestDay: false,
   };
