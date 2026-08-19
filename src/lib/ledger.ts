@@ -37,16 +37,61 @@ const LEDGER_KEY = 'steprank.ledger.v1';
  * `activities` — the payload appends rather than reorders, so their hashes
  * still verify.
  */
-const LEDGER_VERSION = 2;
+const LEDGER_VERSION = 3;
 const GENESIS_HASH = '0'.repeat(64);
 
-/** One scoring event inside a day, as it is sealed into the chain. */
+/**
+ * One scoring event inside a day, as it is sealed into the chain.
+ *
+ * ── WHY THE DETAIL IS HERE AND NOT ONLY ON SCREEN ─────────────────────────
+ * v2 stored `at/kind/pillar/points` — enough to prove a day's arithmetic, not
+ * enough to redraw the day. So the Session screen rebuilt every past day from
+ * the mock generator, and the ledger, which is the thing the app calls
+ * permanent, could not answer "what did I actually do on 12 August?".
+ *
+ * v3 stores what the row shows plus what the watch measured, so a day can be
+ * repopulated from the chain alone once the generator is gone. Metrics are a
+ * flat number map on purpose: it survives new sensors without a schema change,
+ * and unknown keys simply do not render.
+ *
+ * Nothing here is self-reported. Every field is either scored by the engine or
+ * imported from the watch.
+ */
 export interface LedgerActivity {
   /** ISO local timestamp. */
   at: string;
   kind: string;
   pillar: 'heart' | 'soul' | 'mind';
   points: number;
+  /** What the row reads, e.g. 'Walk', 'Breakfast', 'Slept 6h 52m'. */
+  label?: string;
+  /** The row's second line, e.g. '2.8 km · 38m · 103 bpm avg'. */
+  detail?: string;
+  /** Verified by the app rather than merely reported. */
+  verified?: boolean;
+  /**
+   * Measured values for the expanded view: distanceKm, steps, durationSec,
+   * avgHeartRate, maxHeartRate, activeKcal, deepMinutes, remMinutes,
+   * sleepConsistency — whatever the source had.
+   */
+  metrics?: Record<string, number>;
+}
+
+/**
+ * Day-level readings, sealed alongside the activities.
+ *
+ * These belong to the day rather than to any one moment in it — resting heart
+ * rate is not a thing that happened at 07:12 — so they sit on the entry, which
+ * is also what lets a rebuilt day show the same vitals strip the live one does.
+ */
+export interface LedgerVitals {
+  restingHeartRate?: number;
+  vo2Max?: number;
+  hrvMs?: number;
+  cardioRecoveryBpm?: number;
+  respiratoryRate?: number;
+  /** Where the readings came from, e.g. 'Apple Watch'. */
+  source?: string;
 }
 
 export interface LedgerEntry {
@@ -70,6 +115,8 @@ export interface LedgerEntry {
   cumulative: number;
   /** Each activity that earned points, in the order it happened. */
   activities: LedgerActivity[];
+  /** Day-level readings. Absent on v1 and v2 entries. */
+  vitals?: LedgerVitals;
   /** ISO timestamp the entry was sealed. */
   sealedAt: string;
   /** SHA-256 of the previous entry's hash. Chains the history together. */
@@ -98,7 +145,30 @@ function payload(e: Omit<LedgerEntry, 'hash'>): string {
     // Appended, never inserted — see the note above. A v1 entry has no
     // activities and hashes to the same string it always did.
     (e.activities ?? []).map((a) => `${a.at}:${a.kind}:${a.pillar}:${a.points}`).join(','),
+    // v3. Appended again, for the same reason: an entry sealed under v2 has no
+    // label, no metrics and no vitals, so these render empty and it hashes to
+    // exactly the string it did before.
+    (e.activities ?? [])
+      .map((a) => `${a.label ?? ''}~${a.detail ?? ''}~${a.verified ? 1 : 0}~${metricString(a.metrics)}`)
+      .join(','),
+    vitalString(e.vitals),
   ].join('|');
+}
+
+/** Sorted, so two identical metric maps always hash the same. */
+function metricString(m?: Record<string, number>): string {
+  if (!m) return '';
+  return Object.keys(m)
+    .sort()
+    .map((k) => `${k}=${m[k]}`)
+    .join(';');
+}
+
+function vitalString(v?: LedgerVitals): string {
+  if (!v) return '';
+  return [v.restingHeartRate, v.vo2Max, v.hrvMs, v.cardioRecoveryBpm, v.respiratoryRate, v.source]
+    .map((x) => x ?? '')
+    .join(';');
 }
 
 async function sha256(input: string): Promise<string> {
@@ -131,7 +201,8 @@ async function saveLedger(ledger: Ledger): Promise<void> {
 export async function appendDay(
   date: string,
   points: { heart: number; soul: number; mind: number },
-  activities: LedgerActivity[] = []
+  activities: LedgerActivity[] = [],
+  vitals?: LedgerVitals
 ): Promise<{ entry: LedgerEntry; alreadySealed: boolean }> {
   const ledger = await loadLedger();
 
@@ -148,6 +219,7 @@ export async function appendDay(
     mind: points.mind,
     total,
     activities,
+    vitals,
     cumulative: (last?.cumulative ?? 0) + total,
     sealedAt: new Date().toISOString(),
     prevHash: last?.hash ?? GENESIS_HASH,
@@ -306,7 +378,8 @@ export async function restoreLedger(incoming: Ledger): Promise<VerifyResult> {
 export async function sealDay(
   date: string,
   score: { heart: number; soul: number; mind: number; raw: number; total: number },
-  activities: LedgerActivity[] = []
+  activities: LedgerActivity[] = [],
+  vitals?: LedgerVitals
 ): Promise<{ entry: LedgerEntry; alreadySealed: boolean }> {
   const scale = score.raw > 0 ? score.total / score.raw : 0;
 
@@ -316,5 +389,5 @@ export async function sealDay(
   // exactly, rather than landing a point either side of it.
   const heart = score.total - mind - soul;
 
-  return appendDay(date, { heart, soul, mind }, activities);
+  return appendDay(date, { heart, soul, mind }, activities, vitals);
 }

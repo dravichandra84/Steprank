@@ -9,7 +9,10 @@
     "scheme": "steprank",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.steprank.app"
+      "bundleIdentifier": "com.steprank.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "StepRank uses the camera only to photograph a meal you are logging. The photo is never read, classified or graded \u2014 taking it in the app is simply what makes the log verifiable."
+      }
     },
     "android": {
       "package": "com.steprank.app",
@@ -23,6 +26,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": false,
+          "cameraPermission": "StepRank uses the camera only to photograph a meal you are logging. The photo is never read, classified or graded."
+        }
+      ]
+    ]
   }
 }

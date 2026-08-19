@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { UserProfile } from '../types';
-import { CURRENT_USER, MOCK_TODAY } from '../data/mockData';
-import { recentDays } from '../data/dayLog';
+import { CURRENT_USER, MOCK_TODAY, SESSIONS, VITALS } from '../data/mockData';
+import { DayActivity, recentDays } from '../data/dayLog';
 import { sealDay } from '../lib/ledger';
 import { secureGet, secureSet, secureRemove } from '../lib/secureStorage';
 
@@ -49,6 +49,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
+/**
+ * Everything the watch attached to one activity, flattened for the ledger.
+ *
+ * Workouts are looked up by id because `DayActivity` carries the display line
+ * and the SESSION carries the measurements — sealing only the display line
+ * would store a sentence rather than data.
+ */
+function metricsFor(a: DayActivity): Record<string, number> | undefined {
+  if (a.kind !== 'workout') return undefined;
+  const w = SESSIONS.find((x) => x.id === a.id);
+  if (!w) return undefined;
+  const m: Record<string, number> = { distanceKm: w.distanceKm, durationSec: w.durationSec };
+  if (w.steps > 0) m.steps = w.steps;
+  if (w.avgHeartRate) m.avgHeartRate = w.avgHeartRate;
+  if (w.maxHeartRate) m.maxHeartRate = w.maxHeartRate;
+  if (w.activeKcal) m.activeKcal = w.activeKcal;
+  return m;
+}
+
   // ── Seal elapsed days into the ledger ───────────────────────────────────
   // `appendDay` had existed since Phase 1 with ZERO callers, so the ledger was
   // always empty — Google Drive was backing up a zero-entry chain while the
@@ -68,7 +87,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           await sealDay(
             day.date,
             { heart: day.heart, soul: day.soul, mind: day.mind, raw: day.heart + day.soul + day.mind, total: day.total },
-            day.activities.map((a) => ({ at: a.at, kind: a.kind, pillar: a.pillar, points: a.points }))
+            // v3 seals what the row SHOWS and what the watch measured, not just
+            // the arithmetic — otherwise the ledger cannot redraw the day it
+            // claims to keep forever, and the Session screen has to go back to
+            // the generator to render last Tuesday.
+            day.activities.map((a) => ({
+              at: a.at,
+              kind: a.kind,
+              pillar: a.pillar,
+              points: a.points,
+              label: a.label,
+              detail: a.detail,
+              verified: a.verified,
+              metrics: metricsFor(a),
+            })),
+            {
+              restingHeartRate: VITALS.restingHeartRate,
+              vo2Max: VITALS.vo2Max,
+              hrvMs: VITALS.hrvMs,
+              cardioRecoveryBpm: VITALS.cardioRecoveryBpm,
+              respiratoryRate: VITALS.respiratoryRate,
+              source: VITALS.source,
+            }
           );
         }
       } catch {

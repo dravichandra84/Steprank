@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { requestCameraAccess } from '../lib/mealCamera';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -53,6 +54,21 @@ export default function OnboardingScreen() {
   const [birthYearInput, setBirthYearInput] = useState('');
   const [heightInput, setHeightInput] = useState('');
   const [weightInput, setWeightInput] = useState('');
+
+  /**
+   * Camera permission is asked here rather than at the first meal.
+   *
+   * Soul Points need a photo taken in the app, so the permission is part of
+   * what the product IS — asking mid-task, the first time someone tries to log
+   * lunch, turns an explanation into an interruption. It is optional: refusing
+   * costs Soul Points and nothing else, and the copy says so rather than
+   * implying the app won't work.
+   */
+  const [cameraAsked, setCameraAsked] = useState(false);
+  const askCamera = async () => {
+    await requestCameraAccess();
+    setCameraAsked(true);
+  };
 
   const birthYear = parseInt(birthYearInput, 10);
   const age = Number.isFinite(birthYear) ? ageFromBirthYear(birthYear) : NaN;
@@ -246,6 +262,23 @@ export default function OnboardingScreen() {
                   </Text>
                 </View>
               )}
+
+              <Text style={[styles.label, { marginTop: spacing.xl }]}>
+                Meal photos <Text style={styles.optional}>— optional</Text>
+              </Text>
+              <Text style={styles.hint}>
+                Soul Points come from photographing a meal in the app. Nothing is read from the
+                picture, no meal is ever graded, and every one is worth the same. Say no and
+                everything else works exactly the same — you just won't earn that pillar.
+              </Text>
+              <TouchableOpacity
+                style={[styles.secondaryButton, { marginTop: spacing.md, alignSelf: 'flex-start' }]}
+                onPress={askCamera}
+              >
+                <Text style={styles.secondaryButtonText}>
+                  {cameraAsked ? '✓ Camera answered' : 'Allow camera'}
+                </Text>
+              </TouchableOpacity>
 
               <View style={styles.stepRow}>
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => setStep(1)}>

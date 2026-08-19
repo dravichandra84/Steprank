@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { captureMeal } from '../lib/mealCamera';
+import { Alert, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Card, ScreenContainer } from '../components/ui';
 import { NoRoutePlaceholder, RoutePreview } from '../components/RoutePreview';
 import { Collapsible } from '../components/Collapsible';
@@ -107,6 +108,22 @@ export default function SessionScreen() {
     []
   );
   const kcalToday = todayWorkouts.reduce((t, w) => t + (w.activeKcal ?? 0), 0);
+
+  /**
+   * Opens the camera. Phase 1 stops at the shot: there is no upload and no
+   * backend, so the photo is acknowledged and discarded rather than pretending
+   * to have been logged. Wiring it to a real MealPost is Phase 2 work — see
+   * SPEC.md — and faking it here would put a meal in the ledger that no
+   * verification ever saw.
+   */
+  const snapMeal = async () => {
+    const shot = await captureMeal();
+    if (!shot) return;
+    Alert.alert(
+      'Photo taken',
+      `Captured at ${shot.takenAt.slice(11, 16)}. Meals are stored once accounts exist — nothing is uploaded yet, and nothing is read from the picture.`
+    );
+  };
   const mealsLeft = Math.max(0, MEAL_DAILY_CAP - MEAL_TOTALS.todayCount);
 
   const peakToday = todayWorkouts.reduce((m, w) => Math.max(m, w.maxHeartRate ?? 0), 0);
@@ -169,6 +186,7 @@ export default function SessionScreen() {
               divided={i > 0}
               open={openId === a.id}
               onPress={() => setOpenId(openId === a.id ? null : a.id)}
+              vitals={VITALS}
             />
           ))}
         </Card>
@@ -190,18 +208,22 @@ export default function SessionScreen() {
         <Vital label="Recovery" value={VITALS.cardioRecoveryBpm} unit="bpm in 1 min" tint={c.heart} />
       </View>
 
+      {/* The label is ALWAYS "Snap a meal" — it is the name of the action, and
+          it should not turn into a status message when the allowance is spent.
+          The state lives in the line underneath, where the reason belongs. */}
       <TouchableOpacity
         style={[styles.snapTile, mealsLeft === 0 && styles.snapTileSpent]}
         activeOpacity={0.85}
         disabled={mealsLeft === 0}
+        onPress={snapMeal}
       >
         <Text style={styles.snapIcon}>📷</Text>
         <View style={{ flex: 1 }}>
-          <Text style={styles.snapLabel}>{mealsLeft > 0 ? 'Snap a meal' : "That's today's meals"}</Text>
+          <Text style={styles.snapLabel}>Snap a meal</Text>
           <Text style={styles.snapSub}>
             {mealsLeft > 0
-              ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · photo must be taken in the app`
-              : `Back to ${MEAL_DAILY_CAP} tomorrow. The cap is what keeps the photo worth points.`}
+              ? `${mealsLeft} of ${MEAL_DAILY_CAP} left today · the photo has to be taken in the app`
+              : `That's ${MEAL_DAILY_CAP} for today. Back tomorrow — the cap is what keeps the photo worth points.`}
           </Text>
         </View>
       </TouchableOpacity>
@@ -215,7 +237,13 @@ export default function SessionScreen() {
       <Text style={styles.historySub}>
         From yesterday back. Today is the timeline above.
       </Text>
-      <DayHistory days={days.slice(1)} vitals={VITALS} cardWidth={cardWidth} />
+      <DayHistory
+        days={days.slice(1)}
+        vitals={VITALS}
+        cardWidth={cardWidth}
+        openId={openId}
+        onToggle={(id) => setOpenId(openId === id ? null : id)}
+      />
     </ScreenContainer>
   );
 }
@@ -247,12 +275,15 @@ function TodayRow({
   divided,
   open,
   onPress,
+  vitals,
 }: {
   activity: DayActivity;
   cardWidth: number;
   divided: boolean;
   open: boolean;
   onPress: () => void;
+  /** Day-level readings, shown as context beside a workout's own metrics. */
+  vitals: FitnessVitals;
 }) {
   const c = useTheme();
   const styles = useStyles();
@@ -295,6 +326,9 @@ function TodayRow({
                 <Vital label="Avg HR" value={session.avgHeartRate} unit="bpm" tint={c.text} />
                 <Vital label="Peak HR" value={session.maxHeartRate} unit="bpm" tint={c.text} />
                 <Vital label="Burned" value={session.activeKcal} unit="kcal" tint={c.text} />
+                <Vital label="Resting HR" value={vitals.restingHeartRate} unit="bpm" tint={c.textDim} />
+                <Vital label="HRV" value={vitals.hrvMs} unit="ms" tint={c.textDim} />
+                <Vital label="Recovery" value={vitals.cardioRecoveryBpm} unit="bpm in 1 min" tint={c.textDim} />
               </View>
               {session.route ? (
                 <RoutePreview route={session.route} width={routeWidth} height={92} />
@@ -487,32 +521,48 @@ function DayHistory({
   days,
   vitals,
   cardWidth,
+  openId,
+  onToggle,
 }: {
   days: DayEntry[];
   vitals: FitnessVitals;
   cardWidth: number;
+  openId: string | null;
+  onToggle: (id: string) => void;
 }) {
   const c = useTheme();
   const styles = useStyles();
 
   return (
     <View style={{ gap: spacing.md }}>
-      {days.map((d, i) => (
+      {days.map((d) => (
         <Collapsible
           key={d.date}
-          icon={i === 0 ? '📅' : '🗓️'}
-          eyebrow={i === 0 ? 'TODAY' : dayLabel(d.date)}
+          icon="🗓️"
+          // Labelled from the DATE, never the index. It was `i === 0 ? 'TODAY'`,
+          // which kept saying TODAY after the list started at yesterday — an
+          // index is a position in an array, not a day.
+          eyebrow={dayLabel(d.date)}
           title={fmtDay(d.date)}
           value={`${d.total} HP`}
           accent={c.health}
-          defaultOpen={i === 0}
         >
-          <View style={{ gap: spacing.sm }}>
+          <View style={styles.histCard}>
             {d.activities.length === 0 && (
               <Text style={styles.emptyDay}>Nothing recorded. A rest day counts as one.</Text>
             )}
-            {d.activities.map((a) => (
-              <ActivityRow key={a.id} activity={a} cardWidth={cardWidth} />
+            {/* The SAME row component today uses, so a past day opens to the
+                same measurements rather than a thinner summary of them. */}
+            {d.activities.map((a, i) => (
+              <TodayRow
+                key={a.id}
+                activity={a}
+                cardWidth={cardWidth - spacing.lg * 2}
+                divided={i > 0}
+                open={openId === a.id}
+                onPress={() => onToggle(a.id)}
+                vitals={vitals}
+              />
             ))}
           </View>
 
@@ -521,16 +571,6 @@ function DayHistory({
             <Text style={styles.cappedNote}>
               Trimmed to the daily cap. Going further is good for you — it just stops paying, so
               one huge day can't outweigh a month of showing up.
-            </Text>
-          )}
-
-          {/* Vitals sit with the workouts rather than as a section of their
-              own: VO₂ max moves over weeks, so it is context for a history
-              rather than a peer of it. */}
-          {i === 0 && (
-            <Text style={styles.vitalsFooter}>
-              🫀 VO₂ max {vitals.vo2Max?.toFixed(1) ?? '—'} · resting {vitals.restingHeartRate ?? '—'} bpm
-              {'\n'}Read from {vitals.source} on {vitals.vo2MaxUpdatedAt}. Never self-reported, never ranked on.
             </Text>
           )}
         </Collapsible>
@@ -551,57 +591,6 @@ const KIND_ICON: Record<DayActivity['kind'], string> = {
   sleep: '🌙',
   nap: '😴',
 };
-
-function ActivityRow({ activity, cardWidth }: { activity: DayActivity; cardWidth: number }) {
-  const c = useTheme();
-  const styles = useStyles();
-  const colour = c[activity.pillar];
-
-  // A workout row keeps the route map and the distance check that used to
-  // live on the old session card. Those ARE the verification — dropping them
-  // would leave a "✓" with nothing behind it — so they moved into the row
-  // rather than being lost with the section.
-  const session =
-    activity.kind === 'workout' ? SESSIONS.find((w) => w.id === activity.id) : undefined;
-
-  // Card padding on both sides, then the row's own indent.
-  const routeWidth = cardWidth - spacing.lg * 2 - HISTORY_INDENT;
-
-  return (
-    <View>
-    <View style={styles.actRow}>
-      <Text style={styles.actTime}>{activity.at.slice(11, 16)}</Text>
-      <View style={[styles.actDot, { backgroundColor: colour }]} />
-      <Text style={styles.actIcon}>{KIND_ICON[activity.kind]}</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={styles.actLabel} numberOfLines={1}>
-          {activity.label}
-          {activity.verified && <Text style={{ color: c.primary }}> ✓</Text>}
-        </Text>
-        {activity.detail ? (
-          <Text style={styles.actDetail} numberOfLines={1}>
-            {activity.detail}
-          </Text>
-        ) : null}
-      </View>
-      <Text style={[styles.actPoints, { color: activity.points > 0 ? colour : c.textFaint }]}>
-        {activity.points > 0 ? `+${activity.points}` : '—'}
-      </Text>
-    </View>
-
-    {session && (
-      <View style={styles.actSession}>
-        {session.route ? (
-          <RoutePreview route={session.route} width={routeWidth} height={92} />
-        ) : (
-          <NoRoutePlaceholder width={routeWidth} height={92} />
-        )}
-        {session.distanceCheck && <DistanceCheckRow check={session.distanceCheck} type={session.type} />}
-      </View>
-    )}
-    </View>
-  );
-}
 
 function fmtDay(date: string): string {
   return new Date(date + 'T12:00:00').toLocaleDateString(undefined, {
@@ -632,6 +621,13 @@ const makeStyles = (colors: Palette) =>
   chevron: { color: colors.textFaint },
 
   historySub: { ...typography.caption, color: colors.textFaint, marginBottom: spacing.md },
+  histCard: {
+    backgroundColor: colors.bg,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: 'hidden',
+  },
   syncLine: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
   syncBtn: {
     paddingHorizontal: spacing.md,
