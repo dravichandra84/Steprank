@@ -395,8 +395,13 @@ const makeStyles = (colors: Palette) =>
     borderTopColor: colors.border,
   },
   meRankCol: { flex: 1, alignItems: 'center' },
-  meRankBig: { ...typography.display, fontSize: 34 },
-  meRankLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2, textAlign: 'center' },
+  // An explicit colour, not an inherited one: this had none, so it fell back to
+  // the platform default and only looked right by luck of the surface behind it.
+  meRankBig: { ...typography.display, fontSize: 34, color: colors.text },
+  // textDim (7.5:1), not textFaint (3.8:1). This is an 11px bold label carrying
+  // the unit for the number above it — at 3.8:1 "HP this month" dissolved into
+  // the card and the 2,115 read as a number with no name.
+  meRankLabel: { ...typography.caption, color: colors.textDim, marginTop: 4, textAlign: 'center' },
 
   tierPip: {
     alignItems: 'center',

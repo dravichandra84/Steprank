@@ -683,6 +683,9 @@ const makeStyles = (colors: Palette) =>
   vitalLabel: { ...typography.tiny, color: colors.textDim, marginTop: 2 },
 
   snapTile: {
+    // Sync now sits directly above and is also a control; without this they
+    // read as one stacked block of buttons rather than a header and an action.
+    marginTop: spacing.xl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,

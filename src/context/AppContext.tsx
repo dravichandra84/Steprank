@@ -22,6 +22,26 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
+/**
+ * Bring a stored profile up to the current shape, in place.
+ *
+ * `nickname` was added after the first builds shipped, so a profile saved
+ * before it exists with a `name` and no nickname — and every screen then
+ * called that person "Anonymous" on their own device. Onboarding sets both
+ * now, but existing installs were never repaired, and reinstalling to fix a
+ * display name is not a reasonable thing to ask of anyone.
+ *
+ * Writes back only when something actually changed, so a healthy profile costs
+ * one comparison and no storage write.
+ */
+async function repair(stored: UserProfile): Promise<UserProfile> {
+  const nickname = stored.nickname?.trim() || stored.name?.trim();
+  if (!nickname || nickname === stored.nickname) return stored;
+  const fixed = { ...stored, nickname };
+  await secureSet(STORAGE_KEY, JSON.stringify(fixed));
+  return fixed;
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,7 +51,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw = await secureGet(STORAGE_KEY);
         if (raw) {
-          setProfile(JSON.parse(raw));
+          setProfile(await repair(JSON.parse(raw)));
           return;
         }
         // One-time migration: earlier builds stored the profile as plain
@@ -39,7 +59,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // storage, then stop touching the old key.
         const legacy = await AsyncStorage.getItem(LEGACY_PLAINTEXT_KEY);
         if (legacy) {
-          setProfile(JSON.parse(legacy));
+          setProfile(await repair(JSON.parse(legacy)));
           await secureSet(STORAGE_KEY, legacy);
           await AsyncStorage.removeItem(LEGACY_PLAINTEXT_KEY);
         }

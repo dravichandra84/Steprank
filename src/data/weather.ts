@@ -26,6 +26,15 @@ export interface Weather {
   /** True when conditions genuinely favour being outside. */
   goodToGo: boolean;
   /**
+   * Conditions bad enough that the honest advice is "train indoors" rather
+   * than "take water" — a storm, or heat past the point where a walk is a
+   * reasonable suggestion at all.
+   *
+   * Separate from `caution` because the two lead to different sentences: a
+   * caution modifies what you do outside, `extreme` says do it inside.
+   */
+  extreme: boolean;
+  /**
    * True when `advice` is a CAUTION — heat, rain, a storm — rather than an
    * invitation. The coach reads this to decide how loudly to speak: "take
    * water" should outrank "you're 12 points off a full day", because one of
@@ -85,5 +94,6 @@ export function currentWeather(now = new Date()): Weather {
     advice,
     goodToGo: !wet,
     caution: wet || hot,
+    extreme: kind === 'storm' || tempC >= 35,
   };
 }

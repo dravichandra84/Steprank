@@ -55,6 +55,12 @@ export type NudgeKind =
   | 'window'
   /** Heat, rain or a storm. The one weather state that outranks progress talk. */
   | 'conditions'
+  /** Conditions bad enough to move the session indoors, or to go early. */
+  | 'extreme'
+  /** Yesterday was beaten. Only ever said when it was. */
+  | 'day_up'
+  /** This month is running ahead of last, per day. Also gains only. */
+  | 'month_up'
   /** Yoga or breathing — the gentle thing, offered when more of the same isn't it. */
   | 'practice'
   /** Something actually went well. Rare on purpose. */
@@ -100,7 +106,7 @@ export interface CoachInput {
    * thing when the weather thing is the most useful thing to say, and stays
    * quiet about it when something else matters more.
    */
-  weather: Pick<Weather, 'goodToGo' | 'icon' | 'advice' | 'caution'>;
+  weather: Pick<Weather, 'goodToGo' | 'icon' | 'advice' | 'caution' | 'extreme' | 'tempC'>;
   /** True when today is already logged as a rest day. */
   isRestDay: boolean;
   /**
@@ -111,6 +117,17 @@ export interface CoachInput {
    * suggestion should still find it there a minute later.
    */
   dayIndex: number;
+  /**
+   * Points ahead of yesterday, or null when not ahead.
+   *
+   * Null rather than a negative on purpose: `dayMomentum()` already applies
+   * the gains-only rule, and passing a signed number here would invite a
+   * future edit to say something about a bad day. The coach cannot report a
+   * downturn it is never told about.
+   */
+  dayUp: number | null;
+  /** Percent a day ahead of last month, or null when not ahead. Same rule. */
+  monthUpPct: number | null;
 }
 
 /** The 6am anchor from friends.ts. Before this, the day hasn't started. */
@@ -163,7 +180,24 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 2. Conditions worth knowing about: heat, rain, a storm. ─────────────
+  // ── 2. Extreme conditions. Above an ordinary caution, because the advice
+  //       is different in kind: not "take water" but "not outside, or not now".
+  if (input.weather.extreme && input.hour >= DAY_STARTS_AT_HOUR) {
+    const early = input.hour < 9;
+    candidates.push({
+      id: `extreme-${input.weather.tempC}`,
+      kind: 'extreme',
+      icon: input.weather.goodToGo ? '🥵' : '⛈️',
+      text: !input.weather.goodToGo
+        ? 'Storms out there. An indoor session is the whole of the advice — yoga or strength work counts exactly the same.'
+        : early
+        ? `${input.weather.tempC}° already. Go now if you are going: by midday this is an indoor day.`
+        : `${input.weather.tempC}° out there. Train indoors today, or wait for the evening — and drink before you start, not after.`,
+      priority: 95,
+    });
+  }
+
+  // ── 3. Conditions worth knowing about: heat, rain, a storm. ─────────────
   // Above every progress nudge, below rest. "Take water" and "indoor session
   // is the better call" are about the person; "12 points to go" is about a
   // number, and a coach that leads with the number in a storm is not a coach.
@@ -253,7 +287,33 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 7. A good window. Lowest actionable priority — it is an invitation
+  // ── 7. Progress. Both of these are ALREADY gains-only by the time they
+  //       arrive — see `dayUp` and `monthUpPct`. The coach has no way to
+  //       mention a bad day because it is never handed one.
+  //
+  //       Below the actionable nudges, above celebration: "you beat yesterday"
+  //       is worth hearing, but not instead of "it's 38° out".
+  if (input.dayUp !== null && input.hour >= DAY_STARTS_AT_HOUR) {
+    candidates.push({
+      id: `day-up-${input.dayUp}`,
+      kind: 'day_up',
+      icon: '📈',
+      text: `${input.dayUp} points past yesterday already, and the day isn't done.`,
+      priority: 35,
+    });
+  }
+
+  if (input.monthUpPct !== null && input.hour >= DAY_STARTS_AT_HOUR) {
+    candidates.push({
+      id: `month-up-${input.monthUpPct}`,
+      kind: 'month_up',
+      icon: '📅',
+      text: `You're running ${input.monthUpPct}% a day ahead of last month. That is the number that decides your tier.`,
+      priority: 25,
+    });
+  }
+
+  // ── 8. A good window. Lowest actionable priority — it is an invitation
   //      rather than something that needs acting on now.
   //
   //      This carries weather.ts's own sentence rather than a second one
@@ -270,7 +330,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 8. Celebrate, only when the day is genuinely done. ───────────────────
+  // ── 9. Celebrate, only when the day is genuinely done. ───────────────────
   if (remaining === 0) {
     candidates.push({
       id: 'done',
@@ -283,7 +343,7 @@ export function coachNudge(input: CoachInput): Nudge | null {
     });
   }
 
-  // ── 9. Before the day starts. ───────────────────────────────────────────
+  // ── 10. Before the day starts. ───────────────────────────────────────────
   // Every nudge above reasons about progress so far, and at 4am there isn't
   // any — "76 points to go" at that hour is a false accusation, which is the
   // whole reason for the 6am anchor.

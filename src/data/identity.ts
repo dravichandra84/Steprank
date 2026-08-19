@@ -86,7 +86,20 @@ export function checkNickname(raw: string, taken: string[] = []): NicknameCheck 
   return { ok: true };
 }
 
-/** The only name any other user ever sees. */
+/**
+ * The only name any other user ever sees.
+ *
+ * Falls back to `name` before 'Anonymous'. A profile saved by a build from
+ * before `nickname` existed has a name and no nickname, and this used to throw
+ * that away and call the person Anonymous on every screen — on their own
+ * device, where the app plainly knows who they are. 'Anonymous' is for a
+ * profile with nothing in it at all, which is a state that should be
+ * impossible after onboarding.
+ *
+ * `AppContext` also backfills the stored profile on load, so this fallback
+ * repairs the display immediately and the underlying record shortly after.
+ */
 export function displayName(profile: { nickname?: string; name?: string } | null): string {
-  return profile?.nickname ?? 'Anonymous';
+  const shown = profile?.nickname?.trim() || profile?.name?.trim();
+  return shown || 'Anonymous';
 }

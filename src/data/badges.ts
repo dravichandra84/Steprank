@@ -655,6 +655,55 @@ export const BADGES: Badge[] = [
     icon: '🧘', rarity: 'rookie', scope: 'individual',
     earned: true, earnedOn: '25 Jan 2026', progress: 1, target: 1, unit: 'session', heldByPct: 41,
   }),
+  // ── MEDITATION, HYDRATION, FASTING ────────────────────────────────────
+  // Meditation is a real activity: Apple Health and Wear OS both record
+  // mindfulness sessions, so it clears the bar in activities.ts that nothing
+  // self-reported may score.
+  //
+  // Hydration and fasting do NOT clear that bar — no watch measures either
+  // honestly — so they are `manual`: they exist, they say what they are for,
+  // and the app is upfront that it is taking your word for it. Inventing a
+  // sensor for them would be worse than admitting the gap.
+  B({
+    id: 'a-med1', metric: 'activity_count', pillar: 'mind', name: 'First Sit',
+    flavour: 'Ten minutes of doing nothing, on purpose.',
+    requirement: 'Log 1 mindfulness session',
+    howTo: ['Record a session on your watch. Mindful minutes are what verify it.'],
+    icon: '🧠', rarity: 'rookie', scope: 'individual',
+    earned: false, progress: 0, target: 1, unit: 'session', heldByPct: 27,
+  }),
+  B({
+    id: 'a-med20', metric: 'activity_count', pillar: 'mind', name: 'Quiet Twenty',
+    flavour: 'The streak matters more than the sitting.',
+    requirement: 'Log 20 mindfulness sessions',
+    howTo: ['Five minutes counts. Consistency is the whole practice.'],
+    icon: '🧘', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 20, unit: 'sessions', heldByPct: 11,
+  }),
+  B({
+    id: 'a-med100', metric: 'activity_count', pillar: 'mind', name: 'Still Water',
+    flavour: 'A hundred days of a few minutes each.',
+    requirement: 'Log 100 mindfulness sessions',
+    howTo: ['Most days of the year. Short ones count exactly the same.'],
+    icon: '🪷', rarity: 'rare', scope: 'individual',
+    earned: false, progress: 0, target: 100, unit: 'sessions', heldByPct: 3,
+  }),
+  B({
+    id: 'a-hydrate', metric: 'manual', pillar: 'soul', name: 'Well Watered',
+    flavour: 'Thirst arrives late. Beat it.',
+    requirement: 'Hit your water goal 30 days',
+    howTo: ['No watch measures this honestly, so it is on your word — the app is not going to pretend otherwise.'],
+    icon: '💧', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 30, unit: 'days', heldByPct: 9,
+  }),
+  B({
+    id: 'a-fast', metric: 'manual', pillar: 'soul', name: 'Clean Window',
+    flavour: 'Most of it happens while you sleep.',
+    requirement: 'Keep an eating window 20 days',
+    howTo: ['A schedule, not a diet. Self-logged — nothing here judges what you eat, only when.'],
+    icon: '🕰️', rarity: 'regular', scope: 'individual',
+    earned: false, progress: 0, target: 20, unit: 'days', heldByPct: 7,
+  }),
   B({
     id: 'a-zumba1', metric: 'activity_count', pillar: 'heart', name: 'Two Left Feet',
     flavour: 'Nobody was watching. Probably.',

@@ -2093,6 +2093,7 @@ export const MY_YEAR_STATS: YearStats = {
     'a-swim1': 3, 'a-cycle1': 6, 'a-5k': 2, 'a-10k': 1, 'a-15k': 0,
     'a-half': 0, 'a-marathon': 0, 'a-tri': 0, 'a-ironman': 0,
     'a-yoga10': 22, 'a-swim': 3, 'a-yoga50': 22, 'a-zumba20': 0, 'a-strength': 14,
+    'a-med1': 31, 'a-med20': 31, 'a-med100': 31,
   },
   activityTypesBestMonth: 4,
   yearHp: YEAR_HP_DERIVED,

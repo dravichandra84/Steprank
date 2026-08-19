@@ -109,7 +109,7 @@ const ARCHETYPES: Archetype[] = [
     baseSteps: 8900, variance: 0.3, activeChance: 0.80, weekendChance: 0.20,
     sleepConsistency: 68, mealChance: 0.45,
     // A year is long enough to try a few things, even casually.
-    monthlyActivities: { yoga: 3, strength: 2, park_walk: 2, zumba: 1, swim: 1, ride: 1 },
+    monthlyActivities: { yoga: 3, meditation: 3, strength: 2, park_walk: 2, zumba: 1, swim: 1, ride: 1 },
     clanEventsPerMonth: 1,
   },
   {
@@ -117,7 +117,7 @@ const ARCHETYPES: Archetype[] = [
     birthYear: 1990, heightCm: 175, weightKg: 74,
     baseSteps: 10000, variance: 0.25, activeChance: 0.85,
     sleepConsistency: 75, mealChance: 0.6,
-    monthlyActivities: { yoga: 4, strength: 4, run_5k: 1, swim: 2, zumba: 1, ride: 1, park_walk: 2 },
+    monthlyActivities: { yoga: 4, meditation: 6, strength: 4, run_5k: 1, swim: 2, zumba: 1, ride: 1, park_walk: 2 },
     clanEventsPerMonth: 2,
   },
   {
@@ -125,7 +125,7 @@ const ARCHETYPES: Archetype[] = [
     birthYear: 1994, heightCm: 178, weightKg: 70,
     baseSteps: 25000, variance: 0.3, activeChance: 0.93,
     sleepConsistency: 85, mealChance: 0.8,
-    monthlyActivities: { run_10k: 3, strength: 6, swim: 4, run_5k: 4, yoga: 4, zumba: 1, ride: 2, park_walk: 2, run_15k: 1, half_marathon: 1 },
+    monthlyActivities: { run_10k: 3, strength: 6, swim: 4, run_5k: 4, yoga: 4, meditation: 8, zumba: 1, ride: 2, park_walk: 2, run_15k: 1, half_marathon: 1 },
     clanEventsPerMonth: 4,
   },
   {
@@ -173,6 +173,7 @@ function activityCountsFor(a: Archetype): Record<string, number> {
   const strength = per('strength') * 12;
   const swim = per('swim') * 12;
   const zumba = per('zumba') * 12;
+  const meditation = per('meditation') * 12;
   const ride = per('ride') * 12;
   const walks = per('park_walk') * 12 + 120; // everyday walks, not just clan ones
 
@@ -180,6 +181,7 @@ function activityCountsFor(a: Archetype): Record<string, number> {
     'a-walk1': walks, 'a-yoga1': yoga, 'a-zumba1': zumba, 'a-strength1': strength,
     'a-swim1': swim, 'a-cycle1': ride,
     'a-yoga10': yoga, 'a-yoga50': yoga, 'a-zumba20': zumba,
+    'a-med1': meditation, 'a-med20': meditation, 'a-med100': meditation,
     'a-strength': strength, 'a-swim': swim,
     'a-5k': per('run_5k') * 12, 'a-10k': per('run_10k') * 12,
     'a-15k': per('run_15k') * 12, 'a-half': per('half_marathon') * 12,
@@ -716,7 +718,9 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 7,
     idleHours: 4,
     dayIndex: 231,
-    weather: { goodToGo: true, icon: '☀️', advice: 'Cooling off. Good time for a walk', caution: false },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: true, icon: '☀️', advice: 'Cooling off. Good time for a walk', caution: false, extreme: false, tempC: 26 },
     isRestDay: false,
   };
   const n = coachNudge(heavy);
@@ -738,7 +742,9 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 3,
     idleHours: 0,
     dayIndex: 231,
-    weather: { goodToGo: true, icon: '☀️', advice: 'Good window before it warms up', caution: false },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: true, icon: '☀️', advice: 'Good window before it warms up', caution: false, extreme: false, tempC: 24 },
     isRestDay: false,
   };
   const n = coachNudge(dawn);
@@ -765,9 +771,11 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 2,
     idleHours: 0,
     dayIndex: 231,
+    dayUp: null,
+    monthUpPct: null,
     // A calm evening, not a wet one: rain and heat are cautions now, and a
     // caution always speaks. Silence has to be reachable on an ordinary day.
-    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false },
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false, extreme: false, tempC: 22 },
     isRestDay: false,
   };
   checks.push({
@@ -790,7 +798,9 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 2,
     idleHours: 0,
     dayIndex: 231,
-    weather: { goodToGo: true, icon: '⛅', advice: 'Hottest part of the day — take water', caution: true },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Hottest part of the day — take water', caution: true, extreme: false, tempC: 28 },
     isRestDay: false,
   };
   const n = coachNudge(hot);
@@ -814,7 +824,9 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 4,
     idleHours: 0,
     dayIndex: 231,
-    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cool and calm out there', caution: false, extreme: false, tempC: 22 },
     isRestDay: true,
   };
   const n = coachNudge(resting);
@@ -837,7 +849,9 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 6,
     idleHours: 0,
     dayIndex: 231,
-    weather: { goodToGo: true, icon: '⛅', advice: 'Cooling off. Good time for a walk', caution: false },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cooling off. Good time for a walk', caution: false, extreme: false, tempC: 26 },
     isRestDay: false,
   };
   const n = coachNudge(nearlyThere);
@@ -860,13 +874,70 @@ console.log('MOMENTUM & COACH INVARIANTS\n');
     activeDaysLast7: 7,
     idleHours: 0,
     dayIndex: 231,
-    weather: { goodToGo: false, icon: '⛈️', advice: 'Indoor session is the better call', caution: true },
+    dayUp: null,
+    monthUpPct: null,
+    weather: { goodToGo: false, icon: '⛈️', advice: 'Indoor session is the better call', caution: true, extreme: false, tempC: 24 },
     isRestDay: false,
   };
   const n = coachNudge(stormyAndSpent);
   checks.push({
     label: 'Rest outranks a caution',
     pass: n?.kind === 'rest',
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 10. Extreme weather outranks every progress nudge. 38 degrees is not the
+//     moment to hear that you are 12 points off a full day.
+{
+  const scorching = {
+    hour: 13, todayPoints: 88, idealPoints: 100, streakDays: 2,
+    freezeDaysAvailable: 0, activeDaysLast7: 2, idleHours: 0, dayIndex: 231,
+    dayUp: 20, monthUpPct: 14,
+    weather: { goodToGo: true, icon: '☀️', advice: 'Hottest part of the day — take water', caution: true, extreme: true, tempC: 38 },
+    isRestDay: false,
+  };
+  const n = coachNudge(scorching);
+  checks.push({
+    label: 'Extreme weather outranks all',
+    pass: n?.kind === 'extreme',
+    detail: `got ${n?.kind ?? 'null'}`,
+  });
+}
+
+// 11. THE RULE THAT MATTERS: the coach cannot report a downturn, because it is
+//     never handed one. `dayUp` and `monthUpPct` are null unless genuinely up,
+//     so there is no code path that could say "you are behind yesterday".
+{
+  const slipping = {
+    hour: 15, todayPoints: 20, idealPoints: 100, streakDays: 1,
+    freezeDaysAvailable: 0, activeDaysLast7: 1, idleHours: 0, dayIndex: 231,
+    dayUp: null, monthUpPct: null,
+    weather: { goodToGo: true, icon: '⛅', advice: 'Cooling off. Good time for a walk', caution: false, extreme: false, tempC: 26 },
+    isRestDay: false,
+  };
+  const n = coachNudge(slipping);
+  const PROGRESS = ['day_up', 'month_up'];
+  checks.push({
+    label: 'Never reports a downturn',
+    pass: n === null || !PROGRESS.includes(n.kind),
+    detail: `got ${n?.kind ?? 'null'} on a slow day`,
+  });
+}
+
+// 12. But it DOES say so when the day is genuinely ahead.
+{
+  const ahead = {
+    hour: 15, todayPoints: 40, idealPoints: 100, streakDays: 1,
+    freezeDaysAvailable: 0, activeDaysLast7: 1, idleHours: 0, dayIndex: 231,
+    dayUp: 18, monthUpPct: null,
+    weather: { goodToGo: false, icon: '☁️', advice: 'Cool and calm out there', caution: false, extreme: false, tempC: 21 },
+    isRestDay: false,
+  };
+  const n = coachNudge(ahead);
+  checks.push({
+    label: 'Says so when the day is ahead',
+    pass: n?.kind === 'day_up',
     detail: `got ${n?.kind ?? 'null'}`,
   });
 }

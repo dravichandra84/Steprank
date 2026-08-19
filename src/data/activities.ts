@@ -31,6 +31,7 @@ export type ActivityKind =
   | 'walk'
   | 'park_walk'
   | 'yoga'
+  | 'meditation'
   | 'zumba'
   | 'strength'
   | 'ride'
@@ -50,7 +51,14 @@ export type VerificationSignal =
   | 'duration'
   | 'cadence'
   | 'elevation'
-  | 'event_checkin';
+  | 'event_checkin'
+  /**
+   * A logged mindfulness session. Apple Health and Wear OS both record these
+   * natively, which is the only reason meditation can be an activity here at
+   * all — the rule in this file's header is that nothing self-reported scores,
+   * and it applies to the calm things exactly as it does to the sweaty ones.
+   */
+  | 'mindful_minutes';
 
 export interface ActivityDef {
   kind: ActivityKind;
@@ -101,6 +109,19 @@ export const ACTIVITIES: Record<ActivityKind, ActivityDef> = {
     requires: ['heart_rate', 'duration'],
     typicalMinutes: 60,
     capReason: 'Three a week. Low-impact, so the cap is generous.',
+  },
+  meditation: {
+    kind: 'meditation',
+    name: 'Meditation',
+    icon: '🧠',
+    // Lower than yoga: a mindfulness session is shorter and asks less of the
+    // body. It earns because consistency is the product's whole thesis, not
+    // because it is exertion.
+    bonusHp: 12,
+    monthlyCap: 20,
+    requires: ['mindful_minutes', 'duration'],
+    typicalMinutes: 10,
+    capReason: 'Most days of the month. Short and low-effort, so the cap is high.',
   },
   zumba: {
     kind: 'zumba',
@@ -216,7 +237,7 @@ export const ACTIVITIES: Record<ActivityKind, ActivityDef> = {
 };
 
 export const ACTIVITY_ORDER: ActivityKind[] = [
-  'park_walk', 'yoga', 'zumba', 'strength', 'swim', 'ride',
+  'park_walk', 'yoga', 'meditation', 'zumba', 'strength', 'swim', 'ride',
   'run_5k', 'run_10k', 'run_15k', 'half_marathon', 'marathon', 'triathlon', 'ironman',
 ];
 

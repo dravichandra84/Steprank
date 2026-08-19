@@ -26,6 +26,7 @@ import {
   SLEEP,
   SLEEP_CHART,
   STEP_CHART,
+  MONTH_MOMENTUM,
   STREAK,
   TODAY_STEPS,
   buildScore,
@@ -47,6 +48,7 @@ import { multiplierFor } from '../data/multiplier';
 import { currentWeather } from '../data/weather';
 import { coachNudge } from '../data/coach';
 import { dayIndexOf } from '../data/practice';
+import { dayMomentum, recentDays } from '../data/dayLog';
 import { displayName } from '../data/identity';
 import { TodayStackParamList } from '../navigation/types';
 
@@ -112,6 +114,8 @@ export default function TodayScreen() {
     weather,
     isRestDay: STREAK.last7Days[STREAK.last7Days.length - 1]?.isRestDay ?? false,
     dayIndex: dayIndexOf(),
+    dayUp: dayMomentum(recentDays(2), 0),
+    monthUpPct: MONTH_MOMENTUM.improving ? MONTH_MOMENTUM.deltaPct : null,
   });
   const [dismissed, setDismissed] = useState<string | null>(null);
 

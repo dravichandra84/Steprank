@@ -23,7 +23,7 @@
  * reason for it is in docs/PRODUCT-NOTES.md.
  */
 
-export type PracticeTopic = 'yoga' | 'breathing' | 'hydration';
+export type PracticeTopic = 'yoga' | 'breathing' | 'hydration' | 'fasting' | 'strength' | 'walking';
 
 export interface Practice {
   id: string;
@@ -91,6 +91,42 @@ export const PRACTICES: Practice[] = [
     topic: 'hydration',
     icon: '💧',
     text: 'In this heat you lose water long before you feel it. Carry some rather than planning to drink when you get back.',
+  },
+  {
+    id: 'fast-window',
+    topic: 'fasting',
+    icon: '🕰️',
+    text: 'An overnight eating window is the easiest fast there is — finish dinner earlier and most of it happens while you sleep.',
+  },
+  {
+    id: 'fast-consistency',
+    topic: 'fasting',
+    icon: '🕰️',
+    text: 'A regular eating window is a schedule, not a diet. The part that is hard to keep is the timing, which is exactly the thing this app is built to help with.',
+  },
+  {
+    id: 'strength-twice',
+    topic: 'strength',
+    icon: '🏋️',
+    text: 'Two short strength sessions a week is the usual guidance, and bodyweight counts. Walking asks almost nothing of the upper body.',
+  },
+  {
+    id: 'strength-legs',
+    topic: 'strength',
+    icon: '🏋️',
+    text: 'Sit-to-stands off a chair are a strength exercise. Ten of them is a set, and it is the movement that keeps stairs easy for decades.',
+  },
+  {
+    id: 'walk-after-meal',
+    topic: 'walking',
+    icon: '🚶',
+    text: 'A ten-minute walk after a meal is one of the most-studied small habits there is, and it fits in the gap where you would have sat down anyway.',
+  },
+  {
+    id: 'walk-short-often',
+    topic: 'walking',
+    icon: '🚶',
+    text: 'Several short walks beat one long one for how a day actually feels — and they are far easier to fit around work than a single block.',
   },
 ];
 
