@@ -68,7 +68,25 @@ export interface Palette {
   border: string;
 
   heart: string;
+  /**
+   * VIVID. Rings, bar fills, borders, large numerals.
+   *
+   * Yellow is the one hue that cannot be both bright and text-legible on a
+   * white card: the WCAG 3:1 floor caps ANY hue at about 0.27 relative
+   * luminance, and a yellow that dark is a gold-brown. Two attempts at a single
+   * token produced mud, because the floor — not the hue — was the constraint.
+   *
+   * So Soul is the one pillar with two values. This one is chosen to look like
+   * what it is; `soulInk` is the one small text uses.
+   */
   soul: string;
+  /**
+   * Text-safe Soul, >= 4.5:1. Use for small numerals and labels via
+   * `pillarInk()`; never for a ring or a fill, which should be the vivid one.
+   * On the dark palettes it is simply the same value — the problem is specific
+   * to yellow on white.
+   */
+  soulInk: string;
   mind: string;
   health: string;
 
@@ -115,6 +133,7 @@ const NIGHT: Palette = {
 
   heart: '#F5442A',
   soul: '#FFD65C',
+  soulInk: '#FFD65C',
   mind: '#5F6DFF',
   health: '#2BE0A0',
 
@@ -129,9 +148,9 @@ const NIGHT: Palette = {
   textDim: '#B0A79C',
   textFaint: '#7A7168',
 
-  gold: '#FFD54F',
-  silver: '#C6C0B6',
-  bronze: '#D18F52',
+  gold: '#FFDC5C',
+  silver: '#DCD8D0',
+  bronze: '#E8A468',
 
   promotion: '#2BE0A0',
   demotion: '#B0A79C',
@@ -152,10 +171,6 @@ const NIGHT: Palette = {
  */
 const DAY: Palette = {
   name: 'day',
-  // Soul is hue 47 — gold. It was hue 37, an orange-brown that read as mud on
-  // cream. A brighter yellow is not available here: anything light enough to
-  // read as "yellow" falls under 3:1 on white, so gold at the contrast floor
-  // is the yellowest this ground allows.
   isLight: true,
 
   bg: '#F7F4EF',
@@ -165,7 +180,8 @@ const DAY: Palette = {
   border: '#DFD8CB',
 
   heart: '#E8194F',
-  soul: '#AD8800',
+  soul: '#E89A00',
+  soulInk: '#7E6100',
   mind: '#1D4ED8',
   health: '#00875E',
 
@@ -180,9 +196,9 @@ const DAY: Palette = {
   textDim: '#5A5348',
   textFaint: '#8A8276',
 
-  gold: '#A87A00',
-  silver: '#6E6A63',
-  bronze: '#96602F',
+  gold: '#AF8000',
+  silver: '#7C8391',
+  bronze: '#B06B2F',
 
   promotion: '#00875E',
   demotion: '#5A5348',
@@ -190,7 +206,7 @@ const DAY: Palette = {
 
   move: '#E8194F',
   sweat: '#E8194F',
-  fuel: '#AD8800',
+  fuel: '#E89A00',
   reset: '#1D4ED8',
   vigor: '#00875E',
 };
@@ -208,6 +224,7 @@ const DUSK: Palette = {
 
   heart: '#F85B3C',
   soul: '#FFDC7A',
+  soulInk: '#FFDC7A',
   mind: '#7885FF',
   health: '#3AE6AC',
 
@@ -222,9 +239,9 @@ const DUSK: Palette = {
   textDim: '#BCB0A2',
   textFaint: '#857A6E',
 
-  gold: '#FFD866',
-  silver: '#CFC7BC',
-  bronze: '#DB9860',
+  gold: '#FFE07A',
+  silver: '#E2DCD2',
+  bronze: '#EFA97A',
 
   promotion: '#3AE6AC',
   demotion: '#BCB0A2',
@@ -259,3 +276,15 @@ export const PALETTE_LABELS: Record<PaletteName, string> = {
   dusk: '🌇 Golden hour',
   night: '🌙 Night',
 };
+
+
+/**
+ * The colour small text should use for a pillar.
+ *
+ * Only Soul differs: see the note on `soulInk`. Rings, fills and large numbers
+ * take the vivid `p[kind]` directly — this is exclusively for text small enough
+ * that WCAG 1.4.3's 4.5:1 applies.
+ */
+export function pillarInk(kind: 'heart' | 'soul' | 'mind', p: Palette): string {
+  return kind === 'soul' ? p.soulInk : p[kind];
+}

@@ -2,13 +2,11 @@ import { useState, useMemo } from 'react';
 import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Card, ScreenContainer } from '../components/ui';
 import { NoRoutePlaceholder, RoutePreview } from '../components/RoutePreview';
-import { MealCard } from '../components/MealCard';
 import { Collapsible } from '../components/Collapsible';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  MEALS,
   MEAL_DAILY_CAP,
   MEAL_POINTS,
   MEAL_TOTALS,
@@ -32,6 +30,14 @@ const TYPE_META: Record<SessionType, { label: string; icon: string }> = {
 };
 
 
+/**
+ * How far a history row's content is indented: the timestamp column, the pillar
+ * dot and its gap. The route map below the row has to subtract this AND the
+ * card's own padding, or it renders wider than the card it sits in — which is
+ * exactly what it did, by 76pt.
+ */
+const HISTORY_INDENT = 68;
+
 /** Colour follows the clock; layout and type stay static. */
 function useStyles() {
   const c = useTheme();
@@ -46,12 +52,6 @@ function fmtDuration(sec: number) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
-function fmtDate(iso: string) {
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) +
-    ' · ' +
-    d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-}
 
 /**
  * Session — what the watch recorded, for today.
@@ -82,7 +82,8 @@ export default function SessionScreen() {
   const { width } = useWindowDimensions();
   const cardWidth = width - spacing.lg * 2;
 
-  const days = useMemo(() => recentDays(14), []);
+  // 15 so that dropping today still leaves a fortnight of history.
+  const days = useMemo(() => recentDays(15), []);
 
   // Phase 1 fakes the pull. The button is real, the HealthKit read is not —
   // see SPEC.md's phase breakdown before wiring one in.
@@ -96,15 +97,18 @@ export default function SessionScreen() {
     }, 900);
   };
 
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  // Today's timeline comes from the SAME source as the history below, so the
+  // two can never disagree about what happened.
+  const today = days[0];
   const todayWorkouts = useMemo(
     () => SESSIONS.filter((s) => s.startedAt.startsWith(MOCK_TODAY)),
     []
   );
-  const todayMeals = useMemo(() => MEALS.filter((m) => m.loggedAt.startsWith(MOCK_TODAY)), []);
+  const kcalToday = todayWorkouts.reduce((t, w) => t + (w.activeKcal ?? 0), 0);
   const mealsLeft = Math.max(0, MEAL_DAILY_CAP - MEAL_TOTALS.todayCount);
 
-  const workoutSecs = todayWorkouts.reduce((t, w) => t + w.durationSec, 0);
-  const workoutKm = todayWorkouts.reduce((t, w) => t + w.distanceKm, 0);
   const peakToday = todayWorkouts.reduce((m, w) => Math.max(m, w.maxHeartRate ?? 0), 0);
 
   return (
@@ -126,19 +130,29 @@ export default function SessionScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* ── HEART ────────────────────────────────────────────────────────
-          Every movement metric the watch hands over, workout-level first and
-          then the day-level readings. Nothing here is typed by the user. */}
-      <View style={styles.pillarHead}>
-        <Text style={styles.pillarIcon}>{POINTS.heart.icon}</Text>
-        <Text style={[styles.pillarName, { color: c.heart }]}>{POINTS.heart.short}</Text>
-        <Text style={styles.pillarSub}>
-          {todayWorkouts.length} workout{todayWorkouts.length === 1 ? '' : 's'} ·{' '}
-          {fmtDuration(workoutSecs)} · {workoutKm.toFixed(1)} km
-        </Text>
+      {/* ── TODAY, IN ORDER ─────────────────────────────────────────────
+          Chronological, not grouped by pillar.
+
+          It used to be three blocks — Heart, then Soul, then Mind — which is
+          how the SCORE is structured, not how a day is lived. Reading it meant
+          scrolling past the afternoon to find the morning, and the 07:12 walk
+          sat four screens from the 08:05 breakfast that followed it. A day is
+          a sequence; this is the same shape the history below already used.
+
+          Every row opens. The summary is what happened; the detail underneath
+          is the measurements, and it differs by pillar because the interesting
+          question differs — how hard for a workout, how consistent for sleep,
+          how it was verified for a meal. */}
+      <View style={styles.dayHead}>
+        <Text style={styles.dayTotal}>{today?.total ?? 0}</Text>
+        <Text style={styles.dayTotalUnit}>HP today</Text>
+        <View style={{ flex: 1 }} />
+        <PillarChip kind="heart" value={today?.heart ?? 0} />
+        <PillarChip kind="mind" value={today?.mind ?? 0} />
+        <PillarChip kind="soul" value={today?.soul ?? 0} />
       </View>
 
-      {todayWorkouts.length === 0 ? (
+      {!today || today.activities.length === 0 ? (
         <Card>
           <Text style={styles.emptyDay}>
             Nothing from the watch yet today. Everyday walking still counts toward Heart
@@ -146,30 +160,34 @@ export default function SessionScreen() {
           </Text>
         </Card>
       ) : (
-        todayWorkouts.map((w) => <WorkoutCard key={w.id} session={w} cardWidth={cardWidth} />)
+        <Card style={{ padding: 0 }}>
+          {today.activities.map((a, i) => (
+            <TodayRow
+              key={a.id}
+              activity={a}
+              cardWidth={cardWidth}
+              divided={i > 0}
+              open={openId === a.id}
+              onPress={() => setOpenId(openId === a.id ? null : a.id)}
+            />
+          ))}
+        </Card>
       )}
 
+      <Text style={styles.vitalsFooter}>
+        From {VITALS.source}, synced {fmtClock(syncedAt)}. Tap any row for the full
+        measurements.
+      </Text>
+
+      {/* Day-level readings — they belong to no single moment, so they sit
+          under the timeline rather than inside it. */}
       <View style={styles.vitalGrid}>
         <Vital label="Resting HR" value={VITALS.restingHeartRate} unit="bpm" tint={c.heart} />
         <Vital label="Peak today" value={peakToday || undefined} unit="bpm" tint={c.heart} />
+        <Vital label="Burned" value={kcalToday || undefined} unit="kcal active" tint={c.heart} />
         <Vital label="VO₂ max" value={VITALS.vo2Max} unit="ml/kg/min" tint={c.heart} />
         <Vital label="HRV" value={VITALS.hrvMs} unit="ms" tint={c.heart} />
         <Vital label="Recovery" value={VITALS.cardioRecoveryBpm} unit="bpm in 1 min" tint={c.heart} />
-        <Vital label="Respiratory" value={VITALS.respiratoryRate} unit="breaths/min" tint={c.heart} />
-      </View>
-      <Text style={styles.vitalsFooter}>
-        From {VITALS.source}. VO₂ max last updated {fmtDate(VITALS.vo2MaxUpdatedAt ?? '')} — it
-        moves slowly, so it is a trend rather than a daily number.
-      </Text>
-
-      {/* ── SOUL ─────────────────────────────────────────────────────────
-          The one place the app asks for something a watch cannot give it. */}
-      <View style={styles.pillarHead}>
-        <Text style={styles.pillarIcon}>{POINTS.soul.icon}</Text>
-        <Text style={[styles.pillarName, { color: c.soul }]}>{POINTS.soul.short}</Text>
-        <Text style={styles.pillarSub}>
-          {MEAL_TOTALS.todayCount}/{MEAL_DAILY_CAP} logged · {MEAL_POINTS} HP each
-        </Text>
       </View>
 
       <TouchableOpacity
@@ -188,54 +206,159 @@ export default function SessionScreen() {
         </View>
       </TouchableOpacity>
 
-      {todayMeals.map((m) => (
-        <MealCard key={m.id} meal={m} />
-      ))}
-
-      {/* ── MIND ─────────────────────────────────────────────────────────
-          Consistency, never duration — the hours are shown because people
-          want to see them, but the points come from the bedtime. */}
-      <View style={styles.pillarHead}>
-        <Text style={styles.pillarIcon}>{POINTS.mind.icon}</Text>
-        <Text style={[styles.pillarName, { color: c.mind }]}>{POINTS.mind.short}</Text>
-        <Text style={styles.pillarSub}>{fmtSleep(SLEEP.lastNight.totalMinutes)} last night</Text>
-      </View>
-
-      <Card>
-        <View style={styles.sleepRow}>
-          <SleepStat label="Asleep" value={fmtSleep(SLEEP.lastNight.totalMinutes)} />
-          <SleepStat label="Bedtime" value={SLEEP.lastNight.bedtime} />
-          <SleepStat label="Woke" value={SLEEP.lastNight.wakeTime} />
-        </View>
-        <View style={styles.sleepRow}>
-          <SleepStat label="Deep" value={fmtSleep(SLEEP.lastNight.deepMinutes ?? 0)} />
-          <SleepStat label="REM" value={fmtSleep(SLEEP.lastNight.remMinutes ?? 0)} />
-          <SleepStat
-            label="Naps"
-            value={SLEEP.naps.length ? `${SLEEP.naps.length} · ${fmtSleep(SLEEP.naps.reduce((t, n) => t + n.minutes, 0))}` : 'None'}
-          />
-        </View>
-        {SLEEP.naps.map((n) => (
-          <Text key={n.start} style={styles.napLine}>
-            😴 {n.start}–{n.end} · {fmtSleep(n.minutes)} · +{NAP_POINTS} HP
-            {SLEEP.naps.length >= NAP_DAILY_CAP ? ` (${NAP_DAILY_CAP}/day cap)` : ''}
-          </Text>
-        ))}
-        <Text style={styles.cappedNote}>
-          Mind Points come from a consistent bedtime, not from hours slept. The duration is
-          here because it is worth seeing — it is not what is scored.
-        </Text>
-      </Card>
-
       {/* ── HISTORY ──────────────────────────────────────────────────────
           One collapsible per date rather than a flat list of workouts. A day
           is also what you ate, when you slept, and the walking you did
           without pressing start. Every row carries its time and points and is
           tinted by pillar. */}
       <Text style={styles.historyHead}>History</Text>
-      <DayHistory days={days} vitals={VITALS} cardWidth={cardWidth} />
+      <Text style={styles.historySub}>
+        From yesterday back. Today is the timeline above.
+      </Text>
+      <DayHistory days={days.slice(1)} vitals={VITALS} cardWidth={cardWidth} />
     </ScreenContainer>
   );
+}
+
+/** A pillar's share of today, for the header strip. */
+function PillarChip({ kind, value }: { kind: 'heart' | 'mind' | 'soul'; value: number }) {
+  const c = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.pChip}>
+      <Text style={styles.pChipIcon}>{POINTS[kind].icon}</Text>
+      <Text style={[styles.pChipValue, { color: pillarInk(kind, c) }]}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * One moment of today, openable.
+ *
+ * Closed it is the same row the history uses. Open, it shows what the watch
+ * actually measured — and what that is depends on the pillar, because the
+ * useful question does: a workout asks "how hard", a night asks "how
+ * consistent", a meal asks "how was it verified". A single shared detail panel
+ * would have to answer all three badly.
+ */
+function TodayRow({
+  activity,
+  cardWidth,
+  divided,
+  open,
+  onPress,
+}: {
+  activity: DayActivity;
+  cardWidth: number;
+  divided: boolean;
+  open: boolean;
+  onPress: () => void;
+}) {
+  const c = useTheme();
+  const styles = useStyles();
+  const colour = c[activity.pillar];
+  const session =
+    activity.kind === 'workout' ? SESSIONS.find((w) => w.id === activity.id) : undefined;
+  const routeWidth = cardWidth - spacing.lg * 2;
+
+  return (
+    <View style={divided ? styles.tRowDivided : undefined}>
+      <TouchableOpacity style={styles.tRow} onPress={onPress} activeOpacity={0.7}>
+        <Text style={styles.actTime}>{activity.at.slice(11, 16)}</Text>
+        <View style={[styles.actDot, { backgroundColor: colour }]} />
+        <Text style={styles.actIcon}>{KIND_ICON[activity.kind]}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.actLabel} numberOfLines={1}>
+            {activity.label}
+            {activity.verified && <Text style={{ color: c.primary }}> ✓</Text>}
+            <Text style={styles.chevron}>{open ? '  ▾' : '  ▸'}</Text>
+          </Text>
+          {activity.detail ? (
+            <Text style={styles.actDetail} numberOfLines={1}>
+              {activity.detail}
+            </Text>
+          ) : null}
+        </View>
+        <Text style={[styles.actPoints, { color: activity.points > 0 ? pillarInk(activity.pillar, c) : c.textFaint }]}>
+          {activity.points > 0 ? `+${activity.points}` : '—'}
+        </Text>
+      </TouchableOpacity>
+
+      {open && (
+        <View style={styles.tDetail}>
+          {session ? (
+            <>
+              <View style={styles.wMetrics}>
+                <Vital label="Distance" value={session.distanceKm} unit="km" tint={c.text} />
+                {session.steps > 0 && <Vital label="Steps" value={session.steps} unit="" tint={c.text} />}
+                <Vital label="Duration" value={Math.round(session.durationSec / 60)} unit="min" tint={c.text} />
+                <Vital label="Avg HR" value={session.avgHeartRate} unit="bpm" tint={c.text} />
+                <Vital label="Peak HR" value={session.maxHeartRate} unit="bpm" tint={c.text} />
+                <Vital label="Burned" value={session.activeKcal} unit="kcal" tint={c.text} />
+              </View>
+              {session.route ? (
+                <RoutePreview route={session.route} width={routeWidth} height={92} />
+              ) : (
+                <NoRoutePlaceholder width={routeWidth} height={92} />
+              )}
+              {session.distanceCheck && (
+                <DistanceCheckRow check={session.distanceCheck} type={session.type} />
+              )}
+              <Text style={styles.cappedNote}>{paceNote(session)}</Text>
+            </>
+          ) : activity.pillar === 'mind' ? (
+            <>
+              <View style={styles.wMetrics}>
+                <Vital label="Asleep" value={Math.round(SLEEP.lastNight.totalMinutes / 6) / 10} unit="hours" tint={c.text} />
+                <Vital label="Deep" value={SLEEP.lastNight.deepMinutes} unit="min" tint={c.text} />
+                <Vital label="REM" value={SLEEP.lastNight.remMinutes} unit="min" tint={c.text} />
+                <Vital label="Consistency" value={SLEEP.consistencyScore} unit="%" tint={c.text} />
+                <Vital label="Breathing" value={VITALS.respiratoryRate} unit="per min" tint={c.text} />
+              </View>
+              <Text style={styles.cappedNote}>
+                Asleep {SLEEP.lastNight.bedtime}, awake {SLEEP.lastNight.wakeTime}. Mind Points
+                come from how close that bedtime is to your usual one — {SLEEP.consistencyScore}%
+                — never from the hours. Your seven-night average is{' '}
+                {fmtSleep(SLEEP.avgMinutes)}.
+              </Text>
+            </>
+          ) : (
+            <>
+              <View style={styles.wMetrics}>
+                <Vital label="Earned" value={activity.points} unit="HP" tint={c.text} />
+                <Vital label="Today" value={MEAL_TOTALS.todayCount} unit={`of ${MEAL_DAILY_CAP}`} tint={c.text} />
+              </View>
+              <Text style={styles.cappedNote}>
+                {activity.verified
+                  ? 'Photographed in the app and device-attested, which is what makes it count.'
+                  : 'Not verified — a meal only earns points when the photo is taken in the app.'}
+                {' '}Every logged meal is worth the same {MEAL_POINTS} HP. Nothing here grades
+                what was on the plate.
+              </Text>
+            </>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * One line of analysis against the person's OWN recent workouts — never
+ * against anyone else's. Silent when there is nothing to compare with.
+ */
+function paceNote(session: WorkoutSession): string {
+  const peers = SESSIONS.filter((w) => w.type === session.type && w.id !== session.id);
+  if (peers.length === 0 || session.durationSec === 0) return '';
+  const paceOf = (w: WorkoutSession) => w.durationSec / 60 / Math.max(0.1, w.distanceKm);
+  const mine = paceOf(session);
+  const avg = peers.reduce((t, w) => t + paceOf(w), 0) / peers.length;
+  const deltaPct = Math.round(((avg - mine) / avg) * 100);
+  const pace = `${Math.floor(mine)}:${String(Math.round((mine % 1) * 60)).padStart(2, '0')} per km`;
+  if (Math.abs(deltaPct) < 3) return `${pace} — about your usual for a ${session.type}.`;
+  return deltaPct > 0
+    ? `${pace} — ${deltaPct}% quicker than your usual ${session.type}.`
+    : `${pace} — ${Math.abs(deltaPct)}% steadier than your usual ${session.type}.`;
 }
 
 /** One imported reading. Renders nothing at all when the watch didn't send it. */
@@ -416,10 +539,15 @@ function DayHistory({
   );
 }
 
+/**
+ * Row glyphs. `meal` tracks POINTS.soul.icon deliberately — the two used to be
+ * an empty plate and a salad in different places, which is how one pillar ends
+ * up looking like two things.
+ */
 const KIND_ICON: Record<DayActivity['kind'], string> = {
   workout: '🏃',
   steps: '👟',
-  meal: '🍽️',
+  meal: POINTS.soul.icon,
   sleep: '🌙',
   nap: '😴',
 };
@@ -435,6 +563,9 @@ function ActivityRow({ activity, cardWidth }: { activity: DayActivity; cardWidth
   // rather than being lost with the section.
   const session =
     activity.kind === 'workout' ? SESSIONS.find((w) => w.id === activity.id) : undefined;
+
+  // Card padding on both sides, then the row's own indent.
+  const routeWidth = cardWidth - spacing.lg * 2 - HISTORY_INDENT;
 
   return (
     <View>
@@ -461,9 +592,9 @@ function ActivityRow({ activity, cardWidth }: { activity: DayActivity; cardWidth
     {session && (
       <View style={styles.actSession}>
         {session.route ? (
-          <RoutePreview route={session.route} width={cardWidth - spacing.xl} height={92} />
+          <RoutePreview route={session.route} width={routeWidth} height={92} />
         ) : (
-          <NoRoutePlaceholder width={cardWidth - spacing.xl} height={92} />
+          <NoRoutePlaceholder width={routeWidth} height={92} />
         )}
         {session.distanceCheck && <DistanceCheckRow check={session.distanceCheck} type={session.type} />}
       </View>
@@ -488,6 +619,19 @@ function dayLabel(date: string): string {
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  dayHead: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs, marginTop: spacing.xl, marginBottom: spacing.sm },
+  dayTotal: { ...typography.h1, color: colors.text },
+  dayTotalUnit: { ...typography.caption, color: colors.textDim },
+  pChip: { flexDirection: 'row', alignItems: 'center', gap: 3, marginLeft: spacing.sm },
+  pChipIcon: { fontSize: 13 },
+  pChipValue: { ...typography.captionBold },
+
+  tRow: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg },
+  tRowDivided: { borderTopWidth: 1, borderTopColor: colors.border },
+  tDetail: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
+  chevron: { color: colors.textFaint },
+
+  historySub: { ...typography.caption, color: colors.textFaint, marginBottom: spacing.md },
   syncLine: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
   syncBtn: {
     paddingHorizontal: spacing.md,
@@ -500,16 +644,6 @@ const makeStyles = (colors: Palette) =>
   syncBtnBusy: { opacity: 0.55 },
   syncBtnText: { ...typography.captionBold, color: colors.primary },
 
-  pillarHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-  },
-  pillarIcon: { fontSize: 18 },
-  pillarName: { ...typography.label },
-  pillarSub: { ...typography.tiny, color: colors.textFaint, flex: 1, textAlign: 'right' },
 
   vitalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.md },
   vital: {
@@ -544,7 +678,6 @@ const makeStyles = (colors: Palette) =>
   snapLabel: { ...typography.bodyBold, color: colors.text },
   snapSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2, lineHeight: 15 },
 
-  napLine: { ...typography.caption, color: colors.textDim, marginTop: spacing.md },
 
   historyHead: { ...typography.h3, color: colors.text, marginTop: spacing.xl, marginBottom: spacing.sm },
 
@@ -563,7 +696,6 @@ const makeStyles = (colors: Palette) =>
 
 
 
-  sleepRow: { flexDirection: 'row', marginBottom: spacing.lg },
   sleepValue: { ...typography.bodyBold, color: colors.text },
   sleepLabel: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
 
@@ -574,7 +706,7 @@ const makeStyles = (colors: Palette) =>
   actLabel: { ...typography.caption, color: colors.text, fontWeight: '700' },
   actDetail: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
   actPoints: { ...typography.captionBold, marginLeft: spacing.sm },
-  actSession: { marginLeft: 68, marginTop: spacing.sm, marginBottom: spacing.sm },
+  actSession: { marginLeft: HISTORY_INDENT, marginTop: spacing.sm, marginBottom: spacing.sm },
   emptyDay: { ...typography.caption, color: colors.textFaint },
   cappedNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
   vitalsFooter: {

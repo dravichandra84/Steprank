@@ -63,7 +63,10 @@ export function PodiumSpot({
   const c = useTheme();
   const styles = useStyles();
   const isFirst = place === 1;
-  const medal = place === 1 ? c.gold : place === 2 ? '#B8C4D0' : '#C88A56';
+  // From the palette, not hardcoded. Silver and bronze used to be literal hexes
+  // here, so two thirds of every podium ignored the clock entirely and stayed
+  // the same colour at noon and midnight.
+  const medal = place === 1 ? c.gold : place === 2 ? c.silver : c.bronze;
   const tint = accent ?? medal;
 
   // ── The bounce, replayed on every appearance ────────────────────────────
@@ -119,7 +122,13 @@ export function PodiumSpot({
           // Solid, not a tinted wash. A translucent block over a dark
           // background reads as a placeholder; a solid one reads as a plinth,
           // which is the object it is meant to be.
-          { height: isFirst ? 34 : place === 2 ? 24 : 16, backgroundColor: tint },
+          //
+          // ALWAYS its own metal, never the board `accent`. A gold-accented
+          // board painted all three plinths gold, which made a podium — the one
+          // chart everybody can read without a legend — say nothing about who
+          // came second. The accent still tints the value text, which is where
+          // a board-wide flourish belongs.
+          { height: isFirst ? 34 : place === 2 ? 24 : 16, backgroundColor: medal },
         ]}
       />
     </Animated.View>

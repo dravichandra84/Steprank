@@ -10,7 +10,7 @@ import { ClanBoard } from '../components/ClanBoard';
 import { Fill, fillDelay } from '../components/Fill';
 import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
   ALL_CLANS,
@@ -491,7 +491,7 @@ export default function ClanScreen({ navigation }: Props) {
                       return (
                         <View key={k} style={styles.pillarCol}>
                           <Text style={styles.pillarIcon}>{POINTS[k].icon}</Text>
-                          <Text style={[styles.pillarValue, { color: c[k] }]}>
+                          <Text style={[styles.pillarValue, { color: pillarInk(k, c) }]}>
                             {value}
                           </Text>
                           <Text style={styles.pillarLabel}>{POINTS[k].short}</Text>
@@ -576,49 +576,16 @@ export default function ClanScreen({ navigation }: Props) {
         ))}
       </View>
 
-      {/* Search sits directly above the friends link because the two answer
-          the same question — "how do I add someone?" — from opposite ends:
-          one finds strangers to ask, the other is who you already have. */}
-      <TouchableOpacity
-        style={styles.friendsLink}
-        activeOpacity={0.8}
-        onPress={() => navigation.navigate('ClanSearch')}
-      >
-        <Text style={styles.friendsIcon}>🔎</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.friendsLabel}>Find {CLAN_WORD.toLowerCase()}s and people</Text>
-          <Text style={styles.friendsSub}>Ask to join · send a request</Text>
-        </View>
-        <Text style={styles.friendsChevron}>›</Text>
-      </TouchableOpacity>
+      {/* ── INVITE, then SEARCH, then FRIENDS ────────────────────────────
+          The three ways a clan grows, in order of how direct they are: hand
+          someone your code, go looking for a clan or a person, or open the
+          people you already have.
 
-      {/* Friends & family moved here from Profile.
-
-          Two different groups, deliberately kept apart on one screen: the clan
-          is your pincode and it is ranked; friends and family are anywhere in
-          the world and are never ranked. Sitting in the same tab is convenient,
-          not a merge — the friends layer still has no score, no roster and no
-          prize eligibility, and nothing about its data changed by moving. */}
-      <TouchableOpacity
-        style={styles.friendsLink}
-        activeOpacity={0.8}
-        onPress={() => navigation.navigate('Friends')}
-      >
-        <Text style={styles.friendsIcon}>👨‍👩‍👧</Text>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.friendsLabel}>Friends & family</Text>
-          <Text style={styles.friendsSub}>{linkedFriends} connected · never ranked</Text>
-        </View>
-        <Text style={styles.friendsChevron}>›</Text>
-      </TouchableOpacity>
-
-      {/* Invite, at the bottom.
-
-          It used to sit second, above the members and the events — the growth
-          surface in the prime slot. But the people who open this tab every day
-          are already members; recruiting is the occasional job, not the daily
-          one. Standing, who's moving and what's on this week come first, and
-          the QR is where you scroll to when you actually want it. */}
+          Invite stays below the standing, the members and the events — the
+          people who open this tab daily are already members, and recruiting is
+          the occasional job. But it sits above search because sharing a code
+          with a neighbour is the common case; searching is what you do when
+          you don't have one to hand. */}
       <SectionTitle>Invite</SectionTitle>
       <Card style={{ alignItems: 'center' }}>
         {showQr ? (
@@ -646,6 +613,41 @@ export default function ClanScreen({ navigation }: Props) {
       </Card>
 
 
+      {/* Search sits directly above the friends link because the two answer
+          the same question — "how do I add someone?" — from opposite ends:
+          one finds strangers to ask, the other is who you already have. */}
+      <TouchableOpacity
+        style={styles.friendsLink}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('ClanSearch')}
+      >
+        <Text style={styles.friendsIcon}>🔎</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.friendsLabel}>Find {CLAN_WORD.toLowerCase()}s and friends</Text>
+          <Text style={styles.friendsSub}>Ask to join · send a request</Text>
+        </View>
+        <Text style={styles.friendsChevron}>›</Text>
+      </TouchableOpacity>
+
+      {/* Friends & family moved here from Profile.
+
+          Two different groups, deliberately kept apart on one screen: the clan
+          is your pincode and it is ranked; friends and family are anywhere in
+          the world and are never ranked. Sitting in the same tab is convenient,
+          not a merge — the friends layer still has no score, no roster and no
+          prize eligibility, and nothing about its data changed by moving. */}
+      <TouchableOpacity
+        style={styles.friendsLink}
+        activeOpacity={0.8}
+        onPress={() => navigation.navigate('Friends')}
+      >
+        <Text style={styles.friendsIcon}>👨‍👩‍👧</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.friendsLabel}>Friends & family</Text>
+          <Text style={styles.friendsSub}>{linkedFriends} connected · never ranked</Text>
+        </View>
+        <Text style={styles.friendsChevron}>›</Text>
+      </TouchableOpacity>
     </ScreenContainer>
   );
 }

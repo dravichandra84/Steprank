@@ -42,10 +42,15 @@ export const POINTS: Record<PointKind, PointMeta> = {
     key: 'soul',
     name: 'Soul Points',
     short: 'SOUL',
-    // A plate, not a leaf. The leaf read as "eat salad" — a judgment about food
-    // quality, which is exactly what this pillar must never make. Points here
-    // are additive only, with no classification of what's on the plate.
-    icon: '🍽️',
+    // A salad, not an empty plate. The plate was chosen over a leaf to avoid
+    // implying "eat salad", but an outline of cutlery on white simply
+    // disappeared — an icon nobody can see makes no point at all.
+    //
+    // The guarantee that matters is unchanged and lives in the SCORING, not the
+    // glyph: Soul Points are additive per photo, with no classification of what
+    // is on the plate and no way to score one meal above another. The icon is
+    // the pillar's identity; it is not a rubric.
+    icon: '🥗',
     earnedBy: 'Meals logged with an in-app photo',
     weightPct: 10,
   },

@@ -6,7 +6,7 @@ import { ReactionRow } from '../components/ReactionRow';
 import { Fill, fillDelay } from '../components/Fill';
 import { ReactionKey, ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { FRIEND_LINKS, MY_TIME_ZONE } from '../data/mockData';
 import { POINTS, POINT_ORDER } from '../data/points';
@@ -285,7 +285,7 @@ function FriendCard({
                     delay={fillDelay(i)}
                   />
                 </View>
-                <Text style={[styles.pillarValue, { color: c[k] }]}>{link.today[k]}</Text>
+                <Text style={[styles.pillarValue, { color: pillarInk(k, c) }]}>{link.today[k]}</Text>
               </View>
             );
           })}

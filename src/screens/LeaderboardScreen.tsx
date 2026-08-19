@@ -7,7 +7,7 @@ import { Fill, fillDelay } from '../components/Fill';
 import { Collapsible } from '../components/Collapsible';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import {
   ALL_STARS,
@@ -140,7 +140,7 @@ export default function LeaderboardScreen() {
                     delay={fillDelay(i)}
                   />
                 </View>
-                <Text style={[styles.hpBarValue, { color: c[k] }]}>{MY_HEALTH[k]}</Text>
+                <Text style={[styles.hpBarValue, { color: pillarInk(k, c) }]}>{MY_HEALTH[k]}</Text>
               </View>
             );
           })}
@@ -350,11 +350,11 @@ function PersonRow({
           {person.hp.total.toLocaleString()}
         </Text>
         <Text style={styles.rowSplit}>
-          <Text style={{ color: c.heart }}>{person.hp.heart}</Text>
+          <Text style={{ color: pillarInk('heart', c) }}>{person.hp.heart}</Text>
           {' · '}
-          <Text style={{ color: c.mind }}>{person.hp.mind}</Text>
+          <Text style={{ color: pillarInk('mind', c) }}>{person.hp.mind}</Text>
           {' · '}
-          <Text style={{ color: c.soul }}>{person.hp.soul}</Text>
+          <Text style={{ color: pillarInk('soul', c) }}>{person.hp.soul}</Text>
         </Text>
       </View>
     </View>

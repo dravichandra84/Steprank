@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Avatar, Card, ScreenContainer, SectionTitle } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import {
@@ -351,7 +351,7 @@ export default function ProfileScreen({ navigation }: Props) {
                     delay={fillDelay(i + 3)}
                   />
                 </View>
-                <Text style={[styles.pillarNum, { color: c[k] }]}>
+                <Text style={[styles.pillarNum, { color: pillarInk(k, c) }]}>
                   {split[k].toLocaleString()}
                 </Text>
               </View>

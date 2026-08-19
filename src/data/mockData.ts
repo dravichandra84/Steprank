@@ -334,6 +334,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 3760,
       avgHeartRate: 103,
       maxHeartRate: 124,
+      activeKcal: 168,
       points: 112,
     },
     2.8
@@ -348,6 +349,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 0,
       avgHeartRate: 121,
       maxHeartRate: 147,
+      activeKcal: 232,
       points: 96,
     },
     8.4
@@ -362,6 +364,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 4820,
       avgHeartRate: 108,
       maxHeartRate: 131,
+      activeKcal: 214,
       points: 145,
     },
     3.6
@@ -376,6 +379,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 4100,
       avgHeartRate: 152,
       maxHeartRate: 174,
+      activeKcal: 268,
       points: 210,
     },
     4.9
@@ -392,6 +396,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 3900,
       avgHeartRate: 141,
       maxHeartRate: 160,
+      activeKcal: 176,
       points: 115,
     },
     4.4,
@@ -407,6 +412,7 @@ export const SESSIONS: WorkoutSession[] = [
       steps: 0,
       avgHeartRate: 134,
       maxHeartRate: 158,
+      activeKcal: 305,
       points: 190,
     },
     14.2
@@ -1111,6 +1117,13 @@ export const MEAL_RULES = [
 // --- Sleep ---
 // Read from the watch overnight. Note the practical catch: users have to
 // actually wear the watch to bed, which competes with charging it.
+/**
+ * The generator's record for MOCK_TODAY — the authority for today's measured
+ * values, because it is what `scoreDay` actually ran on.
+ */
+const TODAY_RECORD = MONTHS[Number(MOCK_TODAY.slice(5, 7)) - 1]
+  .dayRecords[Number(MOCK_TODAY.slice(8, 10)) - 1];
+
 export const SLEEP: SleepSummary = {
   lastNight: {
     date: '2026-08-16',
@@ -1132,7 +1145,15 @@ export const SLEEP: SleepSummary = {
   ],
   targetMinutes: 450, // 7h 30m
   avgMinutes: 418,
-  consistencyScore: 72,
+  /**
+   * DERIVED from the generator's record for today, not typed.
+   *
+   * It was the literal 72 while the same night's day-record said 89 — so the
+   * Session timeline row and its own detail panel printed two different
+   * numbers for one night, and `buildScore` scored a third story off the
+   * literal. Same rule as everything else in this file: derive it.
+   */
+  consistencyScore: TODAY_RECORD.sleepConsistency,
   source: 'Apple Watch',
 };
 
@@ -1232,10 +1253,10 @@ const CLAN_ROSTER: {
   /** Cosmetic label only — see CommunityMember.kinship. */
   kinship?: 'family' | 'friend';
 }[] = [
-  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'owner', joinedAt: '2026-02-11', ratio: 1.23, prevRatio: 1.26, activeDays: 24 },
+  { id: 'o1', name: 'IronLotus', avatar: '🧘', role: 'admin', joinedAt: '2026-02-11', ratio: 1.23, prevRatio: 1.26, activeDays: 24 },
   { id: 'a2', name: 'DawnRunner', avatar: '🚴', role: 'admin', joinedAt: '2026-03-14', ratio: 1.12, prevRatio: 0.94, activeDays: 22, kinship: 'friend' },
   { id: 'p1', name: 'QuietMile', avatar: '🚶', role: 'member', joinedAt: '2026-04-02', ratio: 1.06, prevRatio: 1.02, activeDays: 21 },
-  { id: 'self', avatar: '🏃', role: 'admin', joinedAt: '2026-03-02', ratio: 1, prevRatio: 1, activeDays: 19 },
+  { id: 'self', avatar: '🏃', role: 'owner', joinedAt: '2026-02-11', ratio: 1, prevRatio: 1, activeDays: 19 },
   { id: 'p2', name: 'TrailFox', avatar: '🏋️', role: 'member', joinedAt: '2026-04-19', ratio: 0.78, prevRatio: 0.55, activeDays: 16, kinship: 'family' },
   { id: 'p3', name: 'SunSalute', avatar: '🥾', role: 'member', joinedAt: '2026-05-08', ratio: 0.68, prevRatio: 0.71, activeDays: 14 },
   { id: 'p4', name: 'SlowBurn', avatar: '🤸', role: 'member', joinedAt: '2026-06-01', ratio: 0.44, prevRatio: 0.30, activeDays: 9, kinship: 'friend' },

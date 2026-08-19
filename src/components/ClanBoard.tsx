@@ -5,7 +5,7 @@ import { Avatar } from './ui';
 import { Collapsible } from './Collapsible';
 import { MEDALS, Podium } from './Podium';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { ALL_CLANS, MY_CLAN_MEMBERS, RankedCommunity } from '../data/mockData';
 import { CLAN_WORD, rankedMembers } from '../data/community';
@@ -155,11 +155,11 @@ function ClanRow({
                       {m.name}
                     </Text>
                     <Text style={styles.rowSplit}>
-                      <Text style={{ color: c.heart }}>{m.heart}</Text>
+                      <Text style={{ color: pillarInk('heart', c) }}>{m.heart}</Text>
                       {' · '}
-                      <Text style={{ color: c.mind }}>{m.mind}</Text>
+                      <Text style={{ color: pillarInk('mind', c) }}>{m.mind}</Text>
                       {' · '}
-                      <Text style={{ color: c.soul }}>{m.soul}</Text>
+                      <Text style={{ color: pillarInk('soul', c) }}>{m.soul}</Text>
                     </Text>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>

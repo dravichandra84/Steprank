@@ -127,6 +127,16 @@ export interface WorkoutSession {
   distanceKm: number;
   avgHeartRate?: number;
   maxHeartRate?: number;
+  /**
+   * Active energy, as MEASURED by the watch — expenditure, not intake.
+   *
+   * The calorie rule in docs/PRODUCT-NOTES.md is about food and body
+   * judgment: the app must never count what someone eats or grade a meal.
+   * Energy burned during a recorded workout is a sensor reading like heart
+   * rate, and it belongs to Heart. It must never appear anywhere near Soul,
+   * where it would turn a meal photo into a calorie ledger.
+   */
+  activeKcal?: number;
   /** Simplified GPS trace, used for the route preview and distance check. */
   route?: GeoPoint[];
   distanceCheck?: DistanceCheck;

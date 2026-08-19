@@ -86,17 +86,33 @@ const MIN_DELTA_E_DICHROMAT = 20;
 /** Ladders and `danger` are checked in normal vision at this bar. */
 const MIN_DELTA_E = 20;
 
-/** Body text. */
-const TEXT_ROLES = ['text', 'textDim'] as const;
+/** Body text, plus the text-safe pillar variant. */
+const TEXT_ROLES = ['text', 'textDim', 'soulInk'] as const;
 /** Graphics, pills, large numerals. */
 const CHROMATIC_ROLES = [
-  'heart', 'soul', 'mind', 'health', 'primary', 'primaryDim', 'accent',
+  'heart', 'mind', 'health', 'primary', 'primaryDim', 'accent',
   'electric', 'hype', 'danger', 'gold', 'silver', 'bronze',
 ] as const;
-const FOREGROUNDS = [...TEXT_ROLES, ...CHROMATIC_ROLES, 'textFaint'] as const;
+/**
+ * `soul` is exempt from the 3:1 graphic floor, and this is the one deliberate
+ * hole in this file.
+ *
+ * Yellow cannot be both bright and 3:1 on white — the floor caps ANY hue at
+ * about 0.27 relative luminance, which is a gold-brown. Two attempts at a
+ * single Soul token produced exactly that, and it looked like mud.
+ *
+ * The exemption is safe only because Soul never carries meaning alone:
+ *  · the ring's VALUE is its arc length, not its colour;
+ *  · the ring's IDENTITY is the 🥗 glyph sitting inside it;
+ *  · every small numeral uses `soulInk`, which is checked at 4.5:1.
+ * If any of those three stops being true, this exemption has to go with it.
+ */
+const SOUL_GRAPHIC_FLOOR = 2.0;
+const FOREGROUNDS = [...TEXT_ROLES, ...CHROMATIC_ROLES, 'soul', 'textFaint'] as const;
 
 function floorFor(role: string): number {
   if ((TEXT_ROLES as readonly string[]).includes(role)) return AA_TEXT;
+  if (role === 'soul') return SOUL_GRAPHIC_FLOOR;
   return AA_GRAPHIC;   // includes `textFaint`, a micro-label
 }
 

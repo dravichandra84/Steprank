@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Card } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
-import { Palette } from '../theme/palettes';
+import { Palette, pillarInk } from '../theme/palettes';
 import { useTheme } from '../theme/ThemeContext';
 import { POINTS, POINT_ORDER, HEALTH } from '../data/points';
 import { AGE_BANDS, ageBandFor, ageFromBirthYear, dailyTargetFor } from '../data/ageTargets';
@@ -80,7 +80,7 @@ export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
               <Text style={styles.rowName}>
                 {meta.icon} {meta.name}
               </Text>
-              <Text style={[styles.rowPts, { color: c[k] }]}>{meta.weightPct} pts</Text>
+              <Text style={[styles.rowPts, { color: pillarInk(k, c) }]}>{meta.weightPct} pts</Text>
             </View>
             <View style={styles.track}>
               <Fill

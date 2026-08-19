@@ -281,7 +281,8 @@ Pillars **40.3** normal, **30.3** colour-blind.
 | `bg` / `surface` | `#F7F4EF` / `#FFFFFF` | — |
 | `surfaceRaised` / `surfaceHigh` / `border` | `#F1EDE5` / `#E7E1D6` / `#DFD8CB` | — |
 | `heart` — rose | `#E8194F` | 4.49 |
-| `soul` — gold | `#AD8800` | 3.04 |
+| `soul` — vivid amber *(graphic)* | `#E89A00` | 2.11 |
+| `soulInk` — for small text | `#7E6100` | 5.32 |
 | `mind` — cobalt | `#1D4ED8` | 6.70 |
 | `health` / `primary` — jade | `#00875E` | 4.62 |
 | `primaryDim` | `#00694A` | 6.75 |
@@ -290,17 +291,27 @@ Pillars **40.3** normal, **30.3** colour-blind.
 | `hype` | `#C011B4` | 5.69 |
 | `danger` | `#8F1452` | 9.09 |
 | `text` / `textDim` / `textFaint` | `#17140F` / `#5A5348` / `#8A8276` | 18.37 / 7.59 / 3.79 |
-| `gold` / `silver` / `bronze` | `#A87A00` | 3.75 / 5.38 / 5.19 |
+| `gold` / `silver` / `bronze` | `#AF8000` / `#7C8391` / `#B06B2F` | 3.24 / 3.47 / 3.84 |
 
-Pillars **41.1** normal, **23.7** colour-blind. Day remains the tightest of the
+Pillars **41.1** normal, **25.0** colour-blind. Day remains the tightest of the
 three — on a light ground every colour must be darker, which compresses the
 range available to separate rose from gold — but 41.1 against the original
 21.3 is the difference between "two reds" and "two colours".
 
-Soul is hue 47 (gold), not hue 37 (orange-brown): the first value read as mud
-on cream. A brighter yellow is not reachable on this ground — anything light
-enough to look properly yellow falls below 3:1 on white — so gold sitting on
-the contrast floor is the yellowest a light palette allows.
+**Soul is the one pillar with two tokens**, and the reason is measurable rather
+than aesthetic. The 3:1 graphics floor caps *any* hue at about 0.27 relative
+luminance; at that luminance a yellow is a gold-brown. Two attempts at a single
+token — `#C87B00`, then `#AD8800` — both shipped mud, because the floor and not
+the hue was the constraint.
+
+So `soul` is vivid `#E89A00` for rings, fills and large numerals, and `soulInk`
+`#7E6100` carries every small numeral through `pillarInk()`. The vivid value is
+the single deliberate exemption in `scripts/palette-check.ts`, and it is only
+safe because Soul never carries meaning alone: the ring's value is its arc
+length, its identity is the 🥗 glyph inside it, and its numbers are ink. If any
+of those three stops being true, the exemption has to go with it.
+
+Colour-blind separation *improved* in the process, 23.7 → 25.0.
 
 `promotion` = `health`. `demotion` = `textDim`. `neutral` = `border`. Legacy
 aliases `move`/`sweat` → `heart`, `fuel` → `soul`, `reset` → `mind`, `vigor` →
