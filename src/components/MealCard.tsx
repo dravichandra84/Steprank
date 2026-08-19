@@ -1,17 +1,11 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, View } from 'react-native';
 import { Card, Pill } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { MealPost } from '../types';
 
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -106,3 +100,7 @@ const makeStyles = (colors: Palette) =>
   pointsMuted: { color: colors.textFaint },
   pointsLabel: { ...typography.tiny, color: colors.textFaint },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

@@ -17,10 +17,12 @@ import { Palette, PaletteName, PALETTES, paletteNameForHour } from './palettes';
  * ── HOW SCREENS CONSUME THIS ──────────────────────────────────────────────
  * `StyleSheet.create` runs once at import, so it cannot hold colours that
  * change. Converted screens therefore export a `makeStyles(c: Palette)`
- * factory and memoise it:
+ * factory and pass it to `makeUseStyles` once, at module scope:
  *
- *     const c = useTheme();
- *     const styles = useMemo(() => makeStyles(c), [c]);
+ *      *
+ * That helper replaced 27 hand-written copies of the same four-line hook —
+ * identical in every file, and therefore 27 chances to memoise on the wrong
+ * dependency or forget to memoise at all.
  *
  * Layout, spacing and typography stay in the static StyleSheet where they
  * belong — only colour moves. Screens not yet converted keep importing the
@@ -84,4 +86,38 @@ export function useThemeControl(): ThemeValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useThemeControl must be used within ThemeProvider');
   return ctx;
+}
+
+/**
+ * Build the `useStyles` hook for a screen from its `makeStyles` factory.
+ *
+ * Every themed file had its own copy of this:
+ *
+ *     function useStyles() {
+ *       const c = useTheme();
+ *       return useMemo(() => makeStyles(c), [c]);
+ *     }
+ *
+ * Twenty-seven identical copies, each an independent opportunity to memoise on
+ * the wrong dependency, or to skip the memo and rebuild a StyleSheet on every
+ * render. One definition means the memoisation is correct everywhere or
+ * nowhere, which is the only honest state for a rule this mechanical.
+ *
+ * The cache is keyed by palette OBJECT, not by name: `PALETTES` holds three
+ * frozen singletons, so three entries is the whole of it, and a palette edit
+ * during Fast Refresh produces a new object and therefore a new entry rather
+ * than a stale hit.
+ */
+export function makeUseStyles<T>(factory: (c: Palette) => T): () => T {
+  const cache = new WeakMap<Palette, T>();
+  return function useStyles(): T {
+    const c = useTheme();
+    return useMemo(() => {
+      const hit = cache.get(c);
+      if (hit) return hit;
+      const built = factory(c);
+      cache.set(c, built);
+      return built;
+    }, [c]);
+  };
 }

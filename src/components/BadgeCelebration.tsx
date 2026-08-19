@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, {
   Easing,
@@ -13,7 +13,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { Badge, RARITY, badgeBonusHp } from '../data/badges';
 
 /**
@@ -35,10 +35,6 @@ import { Badge, RARITY, badgeBonusHp } from '../data/badges';
  * It also never appears more than one at a time. See useNewBadges().
  */
 
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function BadgeCelebration({
   badge,
@@ -194,3 +190,7 @@ const makeStyles = (colors: Palette) =>
     bonusText: { ...typography.bodyBold },
     dismiss: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.lg },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

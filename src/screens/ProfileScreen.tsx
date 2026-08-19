@@ -1,11 +1,11 @@
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Avatar, Card, ScreenContainer, SectionTitle } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import {
   LIFETIME_STATS,
@@ -78,11 +78,6 @@ function monthTier(m: { tier: string }) {
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
 const LAYOUT = LinearTransition.duration(220);
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function ProfileScreen({ navigation }: Props) {
   const c = useTheme();
@@ -717,3 +712,7 @@ const makeStyles = (colors: Palette) =>
     lineHeight: 15,
   },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

@@ -54,6 +54,8 @@
  * ──────────────────────────────────────────────────────────────────────────
  */
 
+import type { Pillar } from '../types';
+
 export type PaletteName = 'day' | 'dusk' | 'night';
 
 export interface Palette {
@@ -285,6 +287,6 @@ export const PALETTE_LABELS: Record<PaletteName, string> = {
  * take the vivid `p[kind]` directly — this is exclusively for text small enough
  * that WCAG 1.4.3's 4.5:1 applies.
  */
-export function pillarInk(kind: 'heart' | 'soul' | 'mind', p: Palette): string {
+export function pillarInk(kind: Pillar, p: Palette): string {
   return kind === 'soul' ? p.soulInk : p[kind];
 }

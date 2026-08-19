@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 
 /**
  * Tap-to-expand section. The core pattern for keeping screens calm: show the
@@ -52,11 +52,6 @@ const DURATION = 220;
 const LAYOUT = LinearTransition.duration(DURATION);
 const FADE_IN = FadeIn.duration(DURATION);
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function Collapsible({
   title,
@@ -129,30 +124,6 @@ export function Collapsible({
   );
 }
 
-/** Inline "tap for more" row — lighter than a full Collapsible. */
-export function Reveal({ label, children }: { label: string; children: React.ReactNode }) {
-  const styles = useStyles();
-  const [open, setOpen] = useState(false);
-
-  return (
-    // `overflow: 'hidden'` is load-bearing, not cosmetic: the child mounts at
-    // full size immediately, so without clipping it visibly spills outside the
-    // still-growing root for the whole transition.
-    <Animated.View layout={LAYOUT} style={styles.revealWrap}>
-      <TouchableOpacity onPress={() => setOpen((o) => !o)} activeOpacity={0.7}>
-        <Text style={styles.revealLabel}>
-          {open ? 'Hide' : label} {open ? '⌃' : '⌄'}
-        </Text>
-      </TouchableOpacity>
-      {open && (
-        <Animated.View entering={FADE_IN} style={{ marginTop: spacing.sm }}>
-          {children}
-        </Animated.View>
-      )}
-    </Animated.View>
-  );
-}
-
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
     wrap: {
@@ -180,3 +151,7 @@ const makeStyles = (colors: Palette) =>
     revealWrap: { overflow: 'hidden' },
     revealLabel: { ...typography.tiny, color: colors.textFaint },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

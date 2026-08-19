@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
@@ -7,7 +7,7 @@ import { Fill, fillDelay } from '../components/Fill';
 import { ReactionKey, ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { FRIEND_LINKS, MY_TIME_ZONE } from '../data/mockData';
 import { POINTS, POINT_ORDER } from '../data/points';
 import {
@@ -37,11 +37,6 @@ import {
  * this quietly tells you your family is failing every single evening.
  */
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function FriendsScreen() {
   const styles = useStyles();
@@ -527,3 +522,7 @@ const makeStyles = (colors: Palette) =>
     marginTop: spacing.sm,
   },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
+
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Card, Pill, ProgressBar, ScreenContainer } from '../components/ui';
 import { openDirections, shareEvent } from '../components/EventCard';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { EVENTS, EVENT_META, MY_CLAN } from '../data/mockData';
 import { AUDIENCE_META, canCheckIn } from '../data/community';
 import { ClanStackParamList } from '../navigation/types';
@@ -31,11 +31,6 @@ type Props = NativeStackScreenProps<ClanStackParamList, 'EventDetail'>;
  * earns their own Health Points into their own clan's total. A shared event
  * means more people in the park, never merged standings.
  */
-
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 function fmtWhen(iso: string) {
   const d = new Date(iso);
@@ -162,3 +157,7 @@ const makeStyles = (colors: Palette) =>
     shareText: { ...typography.captionBold, color: colors.textDim },
     footnote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.lg },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

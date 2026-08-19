@@ -1,9 +1,9 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Card, ScreenContainer, SectionTitle } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme, useThemeControl } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme, useThemeControl } from '../theme/ThemeContext';
 import { PALETTE_LABELS } from '../theme/palettes';
 import { useApp } from '../context/AppContext';
 import * as GoogleDrive from '../lib/googleDrive';
@@ -18,11 +18,6 @@ import {
 
 
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function SettingsScreen() {
   const c = useTheme();
@@ -533,3 +528,7 @@ const makeStyles = (colors: Palette) =>
   driveStatusText: { ...typography.bodyBold, color: colors.text },
   driveDisconnect: { ...typography.caption, color: colors.danger, marginTop: spacing.md, textAlign: 'center' },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

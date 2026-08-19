@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import {
   REACTIONS,
   REACTION_DAILY_LIMIT,
@@ -23,11 +23,6 @@ import {
  * printed underneath, matching how `canCheer` is rendered — this codebase says
  * why rather than greying out in silence.
  */
-
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function ReactionRow({
   tally,
@@ -98,3 +93,7 @@ const makeStyles = (colors: Palette) =>
     count: { ...typography.captionBold, color: colors.textDim },
     note: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.xs },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

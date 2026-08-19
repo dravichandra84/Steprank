@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { Badge, RARITY } from '../data/badges';
 import { Fill, fillDelay } from './Fill';
 
@@ -34,11 +34,6 @@ const NAME_LINE_HEIGHT = 14;
 const MEDAL_SIZE = 62;
 /** medal + name(2 lines) + bar + meta, with the gaps between them. */
 const CELL_HEIGHT = MEDAL_SIZE + NAME_LINE_HEIGHT * 2 + 3 + 14 + spacing.md + 14;
-
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 /** `2,400 / 10,000 steps`, or a bare count when the badge has no unit. */
 function progressLabel(badge: Badge): string {
@@ -159,3 +154,7 @@ const makeStyles = (colors: Palette) =>
       textAlign: 'center',
     },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

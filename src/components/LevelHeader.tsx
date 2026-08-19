@@ -1,10 +1,10 @@
-import { useMemo } from 'react';
+
 import { MY_NEXT_TIER, MY_TIER, MY_TIER_PROGRESS, YEAR_HP } from '../data/mockData';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StyleSheet, Text, View } from 'react-native';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { Tier, daysUntilTierReset, ladderColor, ladderGlow } from '../data/tiers';
 import { Fill } from './Fill';
 
@@ -20,12 +20,6 @@ import { Fill } from './Fill';
  * palette made body text dark-on-dark and unreadable, which is exactly the trap
  * a themed backdrop invites.
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function LevelBackdrop({ tier = MY_TIER }: { tier?: Tier }) {
   const c = useTheme();
@@ -122,3 +116,7 @@ const makeStyles = (colors: Palette) =>
   fill: { height: '100%', borderRadius: radii.pill },
   reset: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.sm },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

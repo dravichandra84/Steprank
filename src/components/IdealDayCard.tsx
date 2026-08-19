@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, View } from 'react-native';
 import { Card } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { POINTS, POINT_ORDER, HEALTH } from '../data/points';
 import { AGE_BANDS, ageBandFor, ageFromBirthYear, dailyTargetFor } from '../data/ageTargets';
 import { UserProfile } from '../types';
@@ -20,12 +20,6 @@ import { Fill, fillDelay } from './Fill';
  * invisible: someone logging meals diligently and wondering why their score
  * barely moves deserves to see that Soul is 10 of 100 by design, not a bug.
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function IdealDayCard({ profile }: { profile: UserProfile | null }) {
   const c = useTheme();
@@ -147,3 +141,7 @@ const makeStyles = (colors: Palette) =>
     lineHeight: 17,
   },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

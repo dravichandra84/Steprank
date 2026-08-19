@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, View } from 'react-native';
 import { useEffect } from 'react';
 import { useIsFocused } from '@react-navigation/native';
@@ -11,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 
 /**
  * A three-step podium, shared by every board that has a top three.
@@ -44,11 +44,6 @@ export interface PodiumEntry {
   /** Small line under the value: a tier icon, a member count, a label. */
   suffix?: string;
   isSelf?: boolean;
-}
-
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
 }
 
 export function PodiumSpot({
@@ -178,3 +173,7 @@ const makeStyles = (colors: Palette) =>
       marginTop: spacing.sm,
     },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

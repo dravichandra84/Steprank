@@ -11,7 +11,7 @@ import { Fill, fillDelay } from '../components/Fill';
 import { ReactionTally, addReaction, totalReactions } from '../data/reactions';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import {
   ALL_CLANS,
   EVENTS,
@@ -48,11 +48,6 @@ import {
 } from '../data/community';
 
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 type Props = NativeStackScreenProps<ClanStackParamList, 'ClanHome'>;
 
@@ -813,3 +808,7 @@ const makeStyles = (colors: Palette) =>
   audience: { ...typography.tiny, color: colors.textFaint, marginTop: 4 },
 
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

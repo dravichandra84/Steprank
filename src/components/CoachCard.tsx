@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Card } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { Nudge } from '../data/coach';
 
 /**
@@ -18,12 +18,6 @@ import { Nudge } from '../data/coach';
  * hardcoded night-palette hex (#FF3D71 and friends) and fail contrast badly on
  * the daylight palette — the exact trap the themed palettes exist to avoid.
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 /**
  * A rest suggestion gets the calm accent rather than the primary one.
@@ -88,3 +82,7 @@ const makeStyles = (colors: Palette) =>
     dismiss: { alignSelf: 'flex-end', marginTop: spacing.sm, paddingVertical: spacing.xs },
     dismissText: { ...typography.captionBold, color: colors.textDim },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

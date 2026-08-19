@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { requestCameraAccess } from '../lib/mealCamera';
 import {
   KeyboardAvoidingView,
@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import { AREA_OPTIONS } from '../data/areas';
 import { AVATAR_OPTIONS as AVATARS_FROM_IDENTITY, NICKNAME_MAX, checkNickname } from '../data/identity';
@@ -31,11 +31,6 @@ const AVATAR_OPTIONS = AVATARS_FROM_IDENTITY;
 // Settings — see data/areas.ts for why that matters.
 
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function OnboardingScreen() {
   const c = useTheme();
@@ -396,3 +391,7 @@ const makeStyles = (colors: Palette) =>
   previewValue: { ...typography.bodyBold, color: colors.primary, marginTop: 4 },
   previewNote: { ...typography.caption, color: colors.textFaint, marginTop: spacing.sm },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

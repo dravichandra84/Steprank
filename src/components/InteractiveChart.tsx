@@ -3,7 +3,7 @@ import { StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from '
 import Animated, { LinearTransition, useAnimatedStyle } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { fillDelay, useFillProgress } from './Fill';
 
 export type ChartScale = 'day' | 'week' | 'month';
@@ -37,11 +37,6 @@ const SCALES: { label: string; value: ChartScale }[] = [
 /** 180ms, matching the old config. No `.easing()` — see Collapsible.tsx. */
 const BAR_LAYOUT = LinearTransition.duration(180);
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 /**
  * One column. Grows from the axis when the screen opens, same timing as every
@@ -248,3 +243,7 @@ const makeStyles = (colors: Palette) =>
 
   hint: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md, textAlign: 'center' },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { Avatar } from './ui';
@@ -6,7 +6,7 @@ import { Collapsible } from './Collapsible';
 import { MEDALS, Podium } from './Podium';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { ALL_CLANS, MY_CLAN_MEMBERS, RankedCommunity } from '../data/mockData';
 import { CLAN_WORD, rankedMembers } from '../data/community';
 
@@ -30,10 +30,6 @@ const LAYOUT = LinearTransition.springify().damping(18).stiffness(160);
 /** How many rows sit above the fold, after the three on the podium. */
 const ROWS_BEFORE_FOLD = 8;
 
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function ClanBoard({ showHint = true }: { showHint?: boolean }) {
   const c = useTheme();
@@ -224,3 +220,7 @@ const makeStyles = (colors: Palette) =>
     memberHp: { ...typography.captionBold, color: colors.text },
     memberShare: { ...typography.tiny, color: colors.textFaint },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

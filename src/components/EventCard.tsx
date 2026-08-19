@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+
 import { Linking, Platform, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Card, Pill, ProgressBar } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { CHECKIN_GRACE_MIN, ClanEvent, EVENT_META } from '../data/mockData';
 import { AUDIENCE_META, eventLinkFor } from '../data/community';
 
@@ -16,12 +16,6 @@ import { AUDIENCE_META, eventLinkFor } from '../data/community';
  * is also simply better: it has live traffic, transit, and the user's saved
  * places.
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function openDirections(lat: number, lng: number, label: string) {
   const encoded = encodeURIComponent(label);
@@ -202,3 +196,7 @@ const makeStyles = (colors: Palette) =>
 
   verifyNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

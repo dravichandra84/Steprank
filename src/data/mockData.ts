@@ -988,8 +988,6 @@ export const ALL_CLANS: RankedCommunity[] = (RAW_CLANS as Omit<RankedCommunity, 
 /** Clans in the user's own zone, still ranked on clan points. */
 export const ZONE_COMMUNITIES: RankedCommunity[] = ALL_CLANS.filter((c) => c.zone === 'south');
 
-/** @deprecated Renamed. */
-export type RankedCircle = RankedCommunity;
 
 /** The single community the user belongs to. */
 export const MY_COMMUNITY = ZONE_COMMUNITIES.find((c) => c.isMine)!;
@@ -1107,12 +1105,6 @@ export const MEAL_TOTALS = {
   ).reduce((s, m) => s + m.points, 0),
 };
 
-export const MEAL_RULES = [
-  'Photo must be taken in the app — gallery uploads aren\'t accepted',
-  'Same photo can only count once, ever',
-  `Up to ${MEAL_DAILY_CAP} meals a day, ${MEAL_POINTS} points each`,
-  'No penalties, ever — logging a meal can only add points',
-];
 
 // --- Sleep ---
 // Read from the watch overnight. Note the practical catch: users have to
@@ -1180,20 +1172,6 @@ export const FRIENDS: Friend[] = [
   { id: 'f4', name: 'TrailFox', avatar: '🥾', areaName: 'HSR Layout', status: 'pending', streak: 5, sessionsTogether: 0 },
   { id: 'f5', name: 'SunSalute', avatar: '🧘', areaName: 'Koramangala', status: 'suggested', streak: 12, sessionsTogether: 0 },
 ];
-
-/**
- * Co-workout limits.
- *
- * There is deliberately no bonus PERCENTAGE here any more. A `+20%` was
- * declared, shown to the user on the session screen, and applied by nothing —
- * the engine has no co-workout term, so the app was promising points it does
- * not pay. Group training earns through the clan event path (`clanBonusHp`),
- * which is a real term in scoreMonth. These two constants survive because they
- * are genuine UI limits, not scoring.
- */
-export const CO_WORKOUT_MAX_BUDDIES = 3;
-/** Proximity a session must hold for the pairing to be verifiable at all. */
-export const CO_WORKOUT_MAX_DISTANCE_M = 150;
 
 // --- Consistency multiplier ---
 // The multiplier lives in data/multiplier.ts and is applied by scoreMonth. A

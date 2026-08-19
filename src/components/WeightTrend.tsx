@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Card } from './ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import { FillColumn, fillDelay } from './Fill';
 import { bmiFor } from '../data/ageTargets';
@@ -33,11 +33,6 @@ import { UserProfile } from '../types';
  * ───────────────────────────────────────────────────────────────────────
  */
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function WeightTrend({ profile }: { profile: UserProfile | null }) {
   const c = useTheme();
@@ -194,3 +189,7 @@ const makeStyles = (colors: Palette) =>
   addBtnText: { ...typography.bodyBold, color: colors.bg },
   note: { ...typography.caption, color: colors.textFaint, marginTop: spacing.md },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

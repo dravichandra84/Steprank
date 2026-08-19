@@ -1,3 +1,5 @@
+import type { Pillar } from '../types';
+
 /**
  * The three point types, and their total.
  *
@@ -7,7 +9,12 @@
  * heart, a leaf, a brain, a bolt read the same in any language.
  */
 
-export type PointKind = 'heart' | 'soul' | 'mind';
+/**
+ * The three pillars. Re-exported from `types` rather than re-declared: this
+ * file and `Pillar` held byte-identical unions, which meant adding a fourth
+ * pillar would have compiled cleanly while silently disagreeing with itself.
+ */
+export type PointKind = Pillar;
 
 export interface PointMeta {
   key: PointKind;

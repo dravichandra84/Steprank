@@ -6,7 +6,7 @@ import { NoRoutePlaceholder, RoutePreview } from '../components/RoutePreview';
 import { Collapsible } from '../components/Collapsible';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import {
   MEAL_DAILY_CAP,
   MEAL_POINTS,
@@ -39,11 +39,6 @@ const TYPE_META: Record<SessionType, { label: string; icon: string }> = {
  */
 const HISTORY_INDENT = 68;
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 function fmtDuration(sec: number) {
   const h = Math.floor(sec / 3600);
@@ -259,6 +254,14 @@ export default function SessionScreen() {
       />
     </ScreenContainer>
   );
+}
+
+/** The gains-only day comparison. Renders nothing when there is no gain. */
+function DayDelta({ up }: { up: number | null }) {
+  const c = useTheme();
+  const styles = useStyles();
+  if (up === null) return null;
+  return <Text style={[styles.momentum, { color: c.primary }]}>↑ {up} on the day before</Text>;
 }
 
 /** A pillar's share of today, for the header strip. */
@@ -562,11 +565,7 @@ function DayHistory({
         >
           {/* Same gains-only comparison the day header uses, against the day
               before this one. */}
-          {dayMomentum(days, di) !== null && (
-            <Text style={[styles.momentum, { color: c.primary }]}>
-              ↑ {dayMomentum(days, di)} on the day before
-            </Text>
-          )}
+          <DayDelta up={dayMomentum(days, di)} />
 
           <View style={styles.histCard}>
             {d.activities.length === 0 && (
@@ -754,3 +753,7 @@ const makeStyles = (colors: Palette) =>
   checkText: { ...typography.caption, color: colors.textDim, flex: 1, marginTop: 1 },
 
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui';
@@ -8,7 +8,7 @@ import { Collapsible } from '../components/Collapsible';
 import { LevelBackdrop } from '../components/LevelHeader';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette, pillarInk } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import {
   ALL_STARS,
   MY_AGE_BAND,
@@ -44,11 +44,6 @@ const BANDS: AgeBand[] = AGE_BAND_ORDER.filter((b) => b !== 'youth');
 
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function LeaderboardScreen() {
   const c = useTheme();
@@ -470,3 +465,7 @@ const makeStyles = (colors: Palette) =>
     textAlign: 'center',
   },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

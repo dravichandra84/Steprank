@@ -1,21 +1,12 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { StyleSheet, StyleProp, Text, View, ViewStyle, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { Fill, useFillProgress } from './Fill';
 
-/**
- * Colour comes from the active palette; layout and type stay static.
- * `StyleSheet.create` runs once at import, so anything that changes with the
- * clock has to be built per-render and memoised on the palette.
- */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function ScreenContainer({
   children,
@@ -196,35 +187,6 @@ export function ProgressRing({
   );
 }
 
-/** Compact metric tile: label, big value, optional icon and sub-line. */
-export function StatTile({
-  label,
-  value,
-  sub,
-  icon,
-  accent,
-  style,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  icon?: string;
-  accent?: string;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const c = useTheme();
-  const styles = useStyles();
-  return (
-    <Card style={[styles.statTile, style]}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <View style={styles.statValueRow}>
-        <Text style={[styles.statValue, { color: accent ?? c.text }]}>{value}</Text>
-        {icon ? <Text style={styles.statIcon}>{icon}</Text> : null}
-      </View>
-      {sub ? <Text style={styles.statSub}>{sub}</Text> : null}
-    </Card>
-  );
-}
 
 /** Labelled divider used to mark promotion / demotion zones in a list. */
 
@@ -310,3 +272,7 @@ const makeStyles = (colors: Palette) =>
   zoneLine: { flex: 1, height: 1, opacity: 0.35 },
   zoneLabel: { ...typography.tiny, letterSpacing: 0.8 },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

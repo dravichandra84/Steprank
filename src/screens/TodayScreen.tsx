@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useNavigation } from '@react-navigation/native';
@@ -8,7 +8,7 @@ import { Collapsible } from '../components/Collapsible';
 import { ChartScale, InteractiveChart } from '../components/InteractiveChart';
 import { radii, spacing, typography, words } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { useApp } from '../context/AppContext';
 import {
   ACTIVE_DAYS_THIS_MONTH,
@@ -56,11 +56,6 @@ import { TodayStackParamList } from '../navigation/types';
 /** Matches Collapsible's 220ms so sibling slides stay in step with it. */
 const LAYOUT = LinearTransition.duration(220);
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function TodayScreen() {
   const c = useTheme();
@@ -103,6 +98,10 @@ export default function TodayScreen() {
   // Undefined means on: profiles saved before the coach existed shouldn't have
   // to opt in to a feature they've never seen. Settings → Coach turns it off.
   const coachOn = profile?.coachEnabled ?? true;
+  // Memoised: this walked the day generator on every render, and the coach
+  // re-runs on every state change on this screen.
+  const yesterdayDelta = useMemo(() => dayMomentum(recentDays(2), 0), []);
+
   const nudge = coachNudge({
     hour: now.getHours(),
     todayPoints: score.total,
@@ -114,7 +113,7 @@ export default function TodayScreen() {
     weather,
     isRestDay: STREAK.last7Days[STREAK.last7Days.length - 1]?.isRestDay ?? false,
     dayIndex: dayIndexOf(),
-    dayUp: dayMomentum(recentDays(2), 0),
+    dayUp: yesterdayDelta,
     monthUpPct: MONTH_MOMENTUM.improving ? MONTH_MOMENTUM.deltaPct : null,
   });
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -696,3 +695,7 @@ const makeStyles = (colors: Palette) =>
     marginTop: spacing.xl,
   },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

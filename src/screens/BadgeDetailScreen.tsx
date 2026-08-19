@@ -1,10 +1,10 @@
-import { useMemo } from 'react';
+
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ScreenContainer } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { RARITY } from '../data/badges';
 import { myBadgeById } from '../data/mockData';
 import { POINTS } from '../data/points';
@@ -35,12 +35,6 @@ type Props = NativeStackScreenProps<TodayStackParamList, 'BadgeDetail'>;
  * longer existed, so every lookup missed and the screen rendered blank.
  * ──────────────────────────────────────────────────────────────────────────
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export default function BadgeDetailScreen({ route }: Props) {
   const c = useTheme();
@@ -342,3 +336,7 @@ const makeStyles = (colors: Palette) =>
   missingIcon: { fontSize: 40 },
   missingText: { ...typography.body, color: colors.textDim },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

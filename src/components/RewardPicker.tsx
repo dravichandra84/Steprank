@@ -1,9 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { MONTHLY_REWARDS, RewardOption } from '../data/mockData';
 
 /**
@@ -24,11 +24,6 @@ import { MONTHLY_REWARDS, RewardOption } from '../data/mockData';
 const LAYOUT = LinearTransition.duration(180);
 const FADE_IN = FadeIn.duration(180);
 
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function RewardPicker({ hasWon = false, place = 1 }: { hasWon?: boolean; place?: 1 | 2 | 3 }) {
   const styles = useStyles();
@@ -206,3 +201,7 @@ const makeStyles = (colors: Palette) =>
   confirmText: { ...typography.bodyBold, color: colors.bg },
   shipNote: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

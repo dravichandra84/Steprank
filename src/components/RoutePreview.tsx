@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+
 import { StyleSheet, Text, View } from 'react-native';
 import { radii, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { GeoPoint } from '../types';
 
 /**
@@ -13,12 +13,6 @@ import { GeoPoint } from '../types';
  * Each segment is a thin rectangle positioned at the midpoint of two projected
  * points and rotated to match their bearing, avoiding any transformOrigin use.
  */
-
-/** Colour follows the clock; layout and type stay static. */
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 export function RoutePreview({
   route,
@@ -122,3 +116,7 @@ const makeStyles = (colors: Palette) =>
   placeholderIcon: { fontSize: 20 },
   placeholderText: { ...typography.caption, color: colors.textFaint },
 });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);

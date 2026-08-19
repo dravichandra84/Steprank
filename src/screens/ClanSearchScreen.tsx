@@ -3,7 +3,7 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 import { Avatar, Card, ScreenContainer } from '../components/ui';
 import { radii, spacing, typography } from '../theme/theme';
 import { Palette } from '../theme/palettes';
-import { useTheme } from '../theme/ThemeContext';
+import { makeUseStyles, useTheme } from '../theme/ThemeContext';
 import { ALL_CLANS, SEARCHABLE_PEOPLE, SearchablePerson, RankedCommunity } from '../data/mockData';
 import { CLAN_WORD, COMMUNITY_MEMBER_CAP, matchesQuery } from '../data/community';
 import { TIERS, ladderColor } from '../data/tiers';
@@ -29,10 +29,6 @@ import { TIERS, ladderColor } from '../data/tiers';
  * buttons, so the two never read as the same act.
  */
 
-function useStyles() {
-  const c = useTheme();
-  return useMemo(() => makeStyles(c), [c]);
-}
 
 type Mode = 'clans' | 'people';
 
@@ -264,3 +260,7 @@ const makeStyles = (colors: Palette) =>
     askBtnText: { ...typography.captionBold, color: colors.primary },
     blocked: { ...typography.tiny, color: colors.textFaint, marginTop: spacing.md, lineHeight: 15 },
   });
+
+// Bound after `makeStyles` so there is no temporal-dead-zone on the const
+// below; components only call this at render time, long after module init.
+const useStyles = makeUseStyles(makeStyles);
