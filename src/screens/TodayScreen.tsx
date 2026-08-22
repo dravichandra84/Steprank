@@ -512,13 +512,13 @@ function Split({ label, value, color: colorProp }: { label: string; value: strin
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
-  greeting: { ...typography.h2, color: colors.text },
+  greeting: { ...typography.h1, color: colors.text },
   sub: { ...typography.caption, color: colors.textDim, marginTop: 2 },
   weatherChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surface + 'D9',
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
@@ -552,7 +552,7 @@ const makeStyles = (colors: Palette) =>
     backgroundColor: colors.surface + 'DD',
   },
   pulseLabel: { ...typography.label, color: colors.textFaint },
-  pulseValue: { ...typography.display, fontSize: 60, color: colors.text, marginTop: 2 },
+  pulseValue: { ...typography.display, fontSize: 56, color: colors.text, marginTop: 2 },
   pulseTarget: { ...typography.h3, color: colors.textFaint },
   pulseSub: { ...typography.caption, color: colors.textDim },
   tierChip: {

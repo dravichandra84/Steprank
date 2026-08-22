@@ -8,6 +8,38 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { Fill, useFillProgress } from './Fill';
 
 
+/** Soft neon orbs behind content — Kinetic Neon atmosphere, dark palettes only. */
+export function NeonOrbs() {
+  const c = useTheme();
+  if (c.isLight) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <View
+        style={{
+          position: 'absolute',
+          top: -48,
+          right: -64,
+          width: 220,
+          height: 220,
+          borderRadius: 110,
+          backgroundColor: c.hype + '28',
+        }}
+      />
+      <View
+        style={{
+          position: 'absolute',
+          top: 80,
+          left: -72,
+          width: 180,
+          height: 180,
+          borderRadius: 90,
+          backgroundColor: c.accent + '2E',
+        }}
+      />
+    </View>
+  );
+}
+
 export function ScreenContainer({
   children,
   scroll = true,
@@ -22,6 +54,7 @@ export function ScreenContainer({
   const inner = <View style={styles.screenPad}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      <NeonOrbs />
       {backdrop}
       {scroll ? (
         <ScrollView contentContainerStyle={{ paddingBottom: spacing.xxl }} showsVerticalScrollIndicator={false}>
@@ -195,11 +228,11 @@ const makeStyles = (colors: Palette) =>
   safe: { flex: 1, backgroundColor: colors.bg },
   screenPad: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   card: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.isLight ? colors.surface : colors.surface + 'D9',
     borderRadius: radii.lg,
-    padding: spacing.lg,
+    padding: 20,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.isLight ? colors.border : 'rgba(255,255,255,0.10)',
   },
   sectionTitle: {
     ...typography.h3,
@@ -208,9 +241,9 @@ const makeStyles = (colors: Palette) =>
     marginTop: spacing.lg,
   },
   progressTrack: {
-    height: 8,
+    height: 12,
     borderRadius: radii.pill,
-    backgroundColor: colors.neutral,
+    backgroundColor: colors.primary + '1A',
     overflow: 'hidden',
   },
   progressFill: {
@@ -227,7 +260,7 @@ const makeStyles = (colors: Palette) =>
   segmented: {
     flexDirection: 'row',
     backgroundColor: colors.surface,
-    borderRadius: radii.pill,
+    borderRadius: radii.md,
     padding: 4,
     borderWidth: 1,
     borderColor: colors.border,
@@ -235,7 +268,7 @@ const makeStyles = (colors: Palette) =>
   segmentItem: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: radii.pill,
+    borderRadius: radii.md,
     alignItems: 'center',
   },
   segmentItemActive: {

@@ -96,16 +96,31 @@ export function PodiumSpot({
     transform: [{ translateY: (1 - rise.value) * 28 }],
   }));
 
+  const plinthH = isFirst ? 88 : place === 2 ? 64 : 48;
+  const metalLabel = place === 1 ? 'GOLD' : place === 2 ? 'SILVER' : 'BRONZE';
+
   return (
     <Animated.View style={[styles.spot, isFirst && styles.first, bounce]}>
-      <Text style={styles.medal}>{MEDALS[place - 1]}</Text>
-      <View style={[styles.avatar, { borderColor: medal }, isFirst && styles.avatarFirst]}>
+      <Text style={[styles.placeNum, { color: isFirst ? c.primary : medal }]}>{place}</Text>
+      <View
+        style={[
+          styles.avatar,
+          {
+            borderColor: medal,
+            shadowColor: medal,
+            shadowOpacity: isFirst ? 0.55 : 0.25,
+            shadowRadius: isFirst ? 16 : 8,
+            shadowOffset: { width: 0, height: 0 },
+          },
+          isFirst && styles.avatarFirst,
+        ]}
+      >
         <Text style={isFirst ? styles.emojiFirst : styles.emoji}>{entry.emoji}</Text>
       </View>
       <Text style={[styles.name, entry.isSelf && { color: c.primary }]} numberOfLines={1}>
         {entry.name}
       </Text>
-      <Text style={[styles.value, { color: tint }]}>{entry.value}</Text>
+      <Text style={[styles.value, { color: tint }]}>{entry.value} HP</Text>
       {entry.suffix ? (
         <Text style={styles.suffix} numberOfLines={1}>
           {entry.suffix}
@@ -114,18 +129,16 @@ export function PodiumSpot({
       <View
         style={[
           styles.block,
-          // Solid, not a tinted wash. A translucent block over a dark
-          // background reads as a placeholder; a solid one reads as a plinth,
-          // which is the object it is meant to be.
-          //
-          // ALWAYS its own metal, never the board `accent`. A gold-accented
-          // board painted all three plinths gold, which made a podium — the one
-          // chart everybody can read without a legend — say nothing about who
-          // came second. The accent still tints the value text, which is where
-          // a board-wide flourish belongs.
-          { height: isFirst ? 34 : place === 2 ? 24 : 16, backgroundColor: medal },
+          {
+            height: plinthH,
+            backgroundColor: c.surfaceRaised,
+            borderColor: medal + '55',
+          },
         ]}
-      />
+      >
+        <View style={[styles.blockCap, { backgroundColor: medal }]} />
+        <Text style={[styles.blockLabel, { color: medal + '66' }]}>{metalLabel}</Text>
+      </View>
     </Animated.View>
   );
 }
@@ -146,32 +159,40 @@ export function Podium({ entries, accent }: { entries: PodiumEntry[]; accent?: s
 
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
-    podium: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, marginTop: spacing.md },
+    podium: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: spacing.lg },
     spot: { flex: 1, alignItems: 'center' },
-    first: { marginBottom: 0 },
-    medal: { fontSize: 18 },
+    first: { marginBottom: 0, flex: 1.15 },
+    placeNum: { ...typography.h2, marginBottom: 4 },
     avatar: {
-      width: 46,
-      height: 46,
-      borderRadius: 23,
+      width: 52,
+      height: 52,
+      borderRadius: 26,
       borderWidth: 2,
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: colors.surfaceRaised,
       marginTop: 2,
     },
-    avatarFirst: { width: 60, height: 60, borderRadius: 30, borderWidth: 3 },
-    emoji: { fontSize: 22 },
-    emojiFirst: { fontSize: 28 },
-    name: { ...typography.tiny, color: colors.text, marginTop: spacing.sm, textAlign: 'center' },
-    value: { ...typography.captionBold, marginTop: 2 },
+    avatarFirst: { width: 72, height: 72, borderRadius: 36, borderWidth: 3 },
+    emoji: { fontSize: 24 },
+    emojiFirst: { fontSize: 32 },
+    name: { ...typography.captionBold, color: colors.text, marginTop: spacing.sm, textAlign: 'center' },
+    value: { ...typography.label, marginTop: 2 },
     suffix: { ...typography.tiny, color: colors.textFaint, marginTop: 1 },
     block: {
-      width: '86%',
-      borderTopLeftRadius: radii.sm,
-      borderTopRightRadius: radii.sm,
+      width: '100%',
+      borderTopLeftRadius: radii.md,
+      borderTopRightRadius: radii.md,
+      borderWidth: 1,
+      borderBottomWidth: 0,
       marginTop: spacing.sm,
+      overflow: 'hidden',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingBottom: 8,
     },
+    blockCap: { position: 'absolute', top: 0, left: 0, right: 0, height: 3 },
+    blockLabel: { ...typography.h3, letterSpacing: 1 },
   });
 
 // Bound after `makeStyles` so there is no temporal-dead-zone on the const

@@ -12,6 +12,14 @@ import { PALETTES } from './palettes';
  */
 export const colors = PALETTES.night;
 
+/** Loaded in App.tsx via expo-font. Matches Stitch Kinetic Neon. */
+export const fonts = {
+  regular: 'PlusJakartaSans_400Regular',
+  medium: 'PlusJakartaSans_500Medium',
+  bold: 'PlusJakartaSans_700Bold',
+  extraBold: 'PlusJakartaSans_800ExtraBold',
+} as const;
+
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -23,24 +31,68 @@ export const spacing = {
 
 export const radii = {
   sm: 8,
-  md: 14,
-  lg: 20,
-  xl: 28,
+  md: 12,
+  lg: 16,
+  xl: 24,
   pill: 999,
 };
 
 export const typography = {
-  display: { fontSize: 40, fontWeight: '900' as const, letterSpacing: -1.5 },
-  h1: { fontSize: 30, fontWeight: '900' as const, letterSpacing: -0.8 },
-  h2: { fontSize: 23, fontWeight: '800' as const, letterSpacing: -0.4 },
-  h3: { fontSize: 17, fontWeight: '800' as const },
-  body: { fontSize: 15, fontWeight: '400' as const },
-  bodyBold: { fontSize: 15, fontWeight: '700' as const },
-  caption: { fontSize: 13, fontWeight: '400' as const },
-  captionBold: { fontSize: 13, fontWeight: '700' as const },
-  tiny: { fontSize: 11, fontWeight: '700' as const },
+  display: {
+    fontFamily: fonts.extraBold,
+    fontSize: 40,
+    fontWeight: '800' as const,
+    letterSpacing: -1.2,
+  },
+  h1: {
+    fontFamily: fonts.extraBold,
+    fontSize: 28,
+    fontWeight: '800' as const,
+    letterSpacing: -0.3,
+  },
+  h2: {
+    fontFamily: fonts.extraBold,
+    fontSize: 24,
+    fontWeight: '800' as const,
+    letterSpacing: -0.2,
+  },
+  h3: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    fontWeight: '700' as const,
+  },
+  body: {
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    fontWeight: '400' as const,
+  },
+  bodyBold: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    fontWeight: '700' as const,
+  },
+  caption: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    fontWeight: '400' as const,
+  },
+  captionBold: {
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    fontWeight: '700' as const,
+  },
+  tiny: {
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    fontWeight: '700' as const,
+  },
   /** All-caps micro-label. Used for buzzwords and section eyebrows. */
-  label: { fontSize: 10, fontWeight: '900' as const, letterSpacing: 1.4 },
+  label: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    fontWeight: '700' as const,
+    letterSpacing: 1.2,
+  },
 };
 
 /**

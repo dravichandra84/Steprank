@@ -11,13 +11,13 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.steprank.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "StepRank uses the camera only to photograph a meal you are logging. The photo is never read, classified or graded \u2014 taking it in the app is simply what makes the log verifiable."
+        "NSCameraUsageDescription": "StepRank uses the camera only to photograph a meal you are logging. The photo is never read, classified or graded — taking it in the app is simply what makes the log verifiable."
       }
     },
     "android": {
       "package": "com.steprank.app",
       "adaptiveIcon": {
-        "backgroundColor": "#F7F4EF",
+        "backgroundColor": "#0B0E14",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -34,7 +34,8 @@
           "photosPermission": false,
           "cameraPermission": "StepRank uses the camera only to photograph a meal you are logging. The photo is never read, classified or graded."
         }
-      ]
+      ],
+      "expo-font"
     ]
   }
 }

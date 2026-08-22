@@ -14,19 +14,15 @@
  *   NIGHT  21:00–05:59   dark, low glare, wind-down
  *
  * ── WHY THESE COLOURS ─────────────────────────────────────────────────────
- * The pillars are TERRACOTTA · MARIGOLD · INDIGO, and that is not a taste
- * decision. Soul used to be green, and green against Heart's red is the one
- * axis that red–green colour blindness destroys: measured with CIEDE2000 on
- * a Viénot-simulated image, Heart and Soul sat 12.1 ΔE apart under
- * deuteranopia and 9.9 in the light palette — visually a single colour for
- * roughly 8% of men, on bars and dots where colour is the ONLY thing saying
- * which pillar a row belongs to. Red–amber–blue is the axis dichromats keep.
+ * Visual language is Kinetic Neon (Stitch / FitQuest): midnight navy, cyber
+ * lime for Health Points, electric violet for brand actions, radical pink
+ * for Heart. Soul stays marigold, not lime — lime is already `primary`, and
+ * green-vs-red is the axis deuteranopia collapses. Heart (pink) · Soul
+ * (gold) · Mind (violet) is the axis dichromats keep.
  *
- * Everything else follows from wanting the app to look like what it is. The
- * backgrounds are warm charcoal and warm cream rather than the old blue-violet
- * near-black, which read as a trading app. `health` is the single brand jade
- * and `primary` is the same colour, because the app has one currency and
- * should look like it.
+ * `health` and `primary` are the same cyber-lime, because the app has one
+ * currency and should look like it. Daylight is the same hues, darkened so
+ * they still clear contrast on cream.
  *
  * ── RULES, AND HOW THEY ARE ENFORCED ──────────────────────────────────────
  * `npm run palette` asserts all of this. Run it after touching any value here.
@@ -122,47 +118,47 @@ export interface Palette {
   vigor: string;
 }
 
-/** Warm charcoal. Low glare, for winding down. */
+/** Midnight navy + neon. Default after dark, and the Kinetic Neon look. */
 const NIGHT: Palette = {
   name: 'night',
   isLight: false,
 
-  bg: '#12100E',
-  surface: '#1B1815',
-  surfaceRaised: '#26221E',
-  surfaceHigh: '#322D28',
-  border: '#3A342E',
+  bg: '#0B0E14',
+  surface: '#161B2E',
+  surfaceRaised: '#211E27',
+  surfaceHigh: '#2C2832',
+  border: '#494454',
 
-  heart: '#F5442A',
+  heart: '#FF3D2A',
   soul: '#FFD65C',
   soulInk: '#FFD65C',
-  mind: '#5F6DFF',
-  health: '#2BE0A0',
+  mind: '#7B8CFF',
+  health: '#C8FF00',
 
-  primary: '#2BE0A0',
-  primaryDim: '#17966B',
-  accent: '#FFA83D',
-  electric: '#00E1FF',
-  hype: '#E97BFF',
-  danger: '#FF2986',
+  primary: '#C8FF00',
+  primaryDim: '#9BC400',
+  accent: '#8B5CF6',
+  electric: '#5EE7FF',
+  hype: '#FF3DCC',
+  danger: '#FF6B9A',
 
-  text: '#F5F1EA',
-  textDim: '#B0A79C',
-  textFaint: '#7A7168',
+  text: '#E7E0ED',
+  textDim: '#CBC3D7',
+  textFaint: '#958EA0',
 
-  gold: '#FFDC5C',
+  gold: '#FFB020',
   silver: '#DCD8D0',
   bronze: '#E8A468',
 
-  promotion: '#2BE0A0',
-  demotion: '#B0A79C',
-  neutral: '#3A342E',
+  promotion: '#C8FF00',
+  demotion: '#CBC3D7',
+  neutral: '#37333D',
 
-  move: '#F5442A',
-  sweat: '#F5442A',
+  move: '#FF3D2A',
+  sweat: '#FF3D2A',
   fuel: '#FFD65C',
-  reset: '#5F6DFF',
-  vigor: '#2BE0A0',
+  reset: '#7B8CFF',
+  vigor: '#C8FF00',
 };
 
 /**
@@ -175,42 +171,42 @@ const DAY: Palette = {
   name: 'day',
   isLight: true,
 
-  bg: '#F7F4EF',
+  bg: '#F4F1FA',
   surface: '#FFFFFF',
-  surfaceRaised: '#F1EDE5',
-  surfaceHigh: '#E7E1D6',
-  border: '#DFD8CB',
+  surfaceRaised: '#EDE8F5',
+  surfaceHigh: '#E0E2E7',
+  border: '#C3C5D7',
 
   heart: '#E8194F',
   soul: '#E89A00',
   soulInk: '#7E6100',
   mind: '#1D4ED8',
-  health: '#00875E',
+  health: '#3C4D00',
 
-  primary: '#00875E',
-  primaryDim: '#00694A',
-  accent: '#C46A00',
-  electric: '#0098C2',
+  primary: '#3C4D00',
+  primaryDim: '#283500',
+  accent: '#5516BE',
+  electric: '#007A94',
   hype: '#C011B4',
   danger: '#8F1452',
 
-  text: '#17140F',
-  textDim: '#5A5348',
-  textFaint: '#8A8276',
+  text: '#181C20',
+  textDim: '#434655',
+  textFaint: '#737686',
 
   gold: '#AF8000',
   silver: '#7C8391',
   bronze: '#B06B2F',
 
-  promotion: '#00875E',
-  demotion: '#5A5348',
-  neutral: '#DFD8CB',
+  promotion: '#3C4D00',
+  demotion: '#434655',
+  neutral: '#E0E2E7',
 
   move: '#E8194F',
   sweat: '#E8194F',
   fuel: '#E89A00',
   reset: '#1D4ED8',
-  vigor: '#00875E',
+  vigor: '#3C4D00',
 };
 
 /** Golden hour. Warm and mid-contrast — the bridge, not a third identity. */
@@ -218,42 +214,42 @@ const DUSK: Palette = {
   name: 'dusk',
   isLight: false,
 
-  bg: '#1A1512',
-  surface: '#241E1A',
-  surfaceRaised: '#2F2823',
-  surfaceHigh: '#3B322B',
-  border: '#453A32',
+  bg: '#15121B',
+  surface: '#1D1A23',
+  surfaceRaised: '#211E27',
+  surfaceHigh: '#2C2832',
+  border: '#494454',
 
-  heart: '#F85B3C',
+  heart: '#FF4A32',
   soul: '#FFDC7A',
   soulInk: '#FFDC7A',
-  mind: '#7885FF',
-  health: '#3AE6AC',
+  mind: '#8A98FF',
+  health: '#D4FF2A',
 
-  primary: '#3AE6AC',
-  primaryDim: '#23A87C',
-  accent: '#FFB74D',
-  electric: '#0AE2FF',
-  hype: '#EE8AFF',
-  danger: '#FF338B',
+  primary: '#D4FF2A',
+  primaryDim: '#ABD600',
+  accent: '#A078FF',
+  electric: '#7AEEFF',
+  hype: '#FF5AD6',
+  danger: '#D0246A',
 
-  text: '#FBF3E8',
-  textDim: '#BCB0A2',
-  textFaint: '#857A6E',
+  text: '#E7E0ED',
+  textDim: '#CBC3D7',
+  textFaint: '#958EA0',
 
-  gold: '#FFE07A',
+  gold: '#FFB84D',
   silver: '#E2DCD2',
   bronze: '#EFA97A',
 
-  promotion: '#3AE6AC',
-  demotion: '#BCB0A2',
-  neutral: '#453A32',
+  promotion: '#D4FF2A',
+  demotion: '#CBC3D7',
+  neutral: '#37333D',
 
-  move: '#F85B3C',
-  sweat: '#F85B3C',
+  move: '#FF4A32',
+  sweat: '#FF4A32',
   fuel: '#FFDC7A',
-  reset: '#7885FF',
-  vigor: '#3AE6AC',
+  reset: '#8A98FF',
+  vigor: '#D4FF2A',
 };
 
 export const PALETTES: Record<PaletteName, Palette> = {

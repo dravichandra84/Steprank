@@ -107,9 +107,9 @@ const makeStyles = (colors: Palette) =>
   toNext: { ...typography.bodyBold, color: colors.text },
   toNextLabel: { ...typography.tiny, color: colors.textFaint },
   track: {
-    height: 7,
+    height: 12,
     borderRadius: radii.pill,
-    backgroundColor: colors.neutral,
+    backgroundColor: colors.primary + '1A',
     overflow: 'hidden',
     marginTop: spacing.md,
   },

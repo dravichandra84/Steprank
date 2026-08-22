@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Avatar } from '../components/ui';
+import { Avatar, NeonOrbs } from '../components/ui';
 import { MEDALS, Podium } from '../components/Podium';
 import { Fill, fillDelay } from '../components/Fill';
 import { Collapsible } from '../components/Collapsible';
@@ -61,9 +61,23 @@ export default function LeaderboardScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+      <NeonOrbs />
       <LevelBackdrop />
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.title}>Standings</Text>
+        <View style={styles.heroHead}>
+          <Text style={styles.title}>Area Rank</Text>
+          <View style={styles.livePill}>
+            <View style={[styles.liveDot, { backgroundColor: c.primary }]} />
+            <Text style={styles.liveText}>Live month</Text>
+          </View>
+        </View>
+        <Text style={styles.heroHint}>
+          Top of your area and age group. Same points scale for every age — a good day is 100 HP.
+        </Text>
+        <View style={styles.timerCard}>
+          <Text style={styles.timerEyebrow}>Month resets in</Text>
+          <Text style={styles.timerValue}>{daysUntilMonthReset()}d</Text>
+        </View>
 
         {/* ── 1. WHO YOU ARE, AND WHERE YOU STAND ─────────────────────
             One banner, not two anonymous cards.
@@ -208,7 +222,13 @@ export default function LeaderboardScreen() {
                 people already read without a legend. */}
             <PersonPodium people={board} />
 
-            <View style={styles.listCard}>
+            <View style={styles.listHead}>
+              <Text style={styles.listCol}>#</Text>
+              <Text style={[styles.listCol, { flex: 1 }]}>Player</Text>
+              <Text style={styles.listCol}>Tier</Text>
+              <Text style={styles.listCol}>HP</Text>
+            </View>
+            <View style={styles.listStack}>
               {board.slice(3, 25).map((p, i) => (
                 <PersonRow key={p.id} person={p} rank={i + 4} />
               ))}
@@ -255,7 +275,7 @@ export default function LeaderboardScreen() {
             shape as the board above it, and without a colour of its own the
             two read as one long list. */}
         <PersonPodium people={ALL_STARS} accent={c.gold} />
-        <View style={styles.listCard}>
+        <View style={styles.listStack}>
           {ALL_STARS.slice(3, 8).map((p, i) => (
             <PersonRow key={p.id} person={p} rank={i + 4} showZone showBand />
           ))}
@@ -336,26 +356,25 @@ function PersonRow({
 
   return (
     <View style={[styles.row, person.isSelf && styles.rowSelf]}>
-      <Text style={styles.rowRank}>{rank <= 3 ? MEDALS[rank - 1] : rank}</Text>
-      <Avatar emoji={person.avatar} size={32} />
+      {person.isSelf ? <View style={[styles.rowGlow, { backgroundColor: c.primary }]} /> : null}
+      <Text style={[styles.rowRank, person.isSelf && { color: c.primary }]}>
+        {rank <= 3 ? MEDALS[rank - 1] : rank}
+      </Text>
+      <Avatar emoji={person.avatar} size={40} />
       <View style={{ flex: 1, marginLeft: spacing.sm }}>
         <Text style={[styles.rowName, person.isSelf && { color: c.primary }]} numberOfLines={1}>
-          {person.name}
+          {person.isSelf ? 'You' : person.name}
         </Text>
         <Text style={styles.rowSub} numberOfLines={1}>
           {bits.join(' · ')}
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
+        <View style={styles.tierChip}>
+          <Text style={styles.tierChipText}>{tier.name}</Text>
+        </View>
         <Text style={[styles.rowHp, person.isSelf && { color: c.primary }]}>
           {person.hp.total.toLocaleString()}
-        </Text>
-        <Text style={styles.rowSplit}>
-          <Text style={{ color: pillarInk('heart', c) }}>{person.hp.heart}</Text>
-          {' · '}
-          <Text style={{ color: pillarInk('mind', c) }}>{person.hp.mind}</Text>
-          {' · '}
-          <Text style={{ color: pillarInk('soul', c) }}>{person.hp.soul}</Text>
         </Text>
       </View>
     </View>
@@ -366,13 +385,38 @@ const makeStyles = (colors: Palette) =>
   StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  title: { ...typography.h2, color: colors.text, marginBottom: spacing.md },
-
-  meBanner: {
-    backgroundColor: colors.surface,
+  title: { ...typography.h1, color: colors.text, textTransform: 'uppercase', flex: 1, marginRight: spacing.sm },
+  heroHead: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface + 'D9',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+    borderRadius: radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  liveDot: { width: 8, height: 8, borderRadius: 4 },
+  liveText: { ...typography.label, color: colors.text, letterSpacing: 0.8 },
+  heroHint: { ...typography.body, color: colors.textDim, marginBottom: spacing.md },
+  timerCard: {
+    backgroundColor: colors.surfaceHigh + 'CC',
     borderRadius: radii.lg,
     borderWidth: 1,
-    padding: spacing.lg,
+    borderColor: colors.border,
+    padding: spacing.md,
+    marginBottom: spacing.lg,
+  },
+  timerEyebrow: { ...typography.label, color: colors.textFaint },
+  timerValue: { ...typography.h2, color: colors.text, marginTop: 4 },
+
+  meBanner: {
+    backgroundColor: colors.surface + 'D9',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    padding: 20,
     marginBottom: spacing.lg,
   },
   meTop: { flexDirection: 'row', alignItems: 'center' },
@@ -439,8 +483,20 @@ const makeStyles = (colors: Palette) =>
   chipText: { ...typography.captionBold, color: colors.textDim },
   resetLink: { ...typography.caption, color: colors.primary, marginTop: spacing.md },
 
+  listHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.surfaceHigh,
+    gap: spacing.sm,
+  },
+  listCol: { ...typography.label, color: colors.textFaint },
+  listStack: { marginTop: spacing.sm, gap: 4 },
   listCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.surface + 'D9',
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
@@ -449,13 +505,33 @@ const makeStyles = (colors: Palette) =>
   },
   empty: { ...typography.caption, color: colors.textFaint, padding: spacing.lg, textAlign: 'center' },
 
-  row: { flexDirection: 'row', alignItems: 'center', padding: spacing.md, gap: spacing.xs },
-  rowSelf: { backgroundColor: colors.primary + '14' },
-  rowRank: { ...typography.captionBold, color: colors.textFaint, width: 26 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: spacing.md,
+    gap: spacing.xs,
+    backgroundColor: colors.surface + '80',
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    overflow: 'hidden',
+  },
+  rowSelf: {
+    backgroundColor: colors.surface,
+    borderColor: colors.primary + '66',
+  },
+  rowGlow: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
+  rowRank: { ...typography.h3, color: colors.textFaint, width: 28, textAlign: 'center' },
   rowName: { ...typography.bodyBold, color: colors.text },
   rowSub: { ...typography.tiny, color: colors.textFaint, marginTop: 2 },
-  rowHp: { ...typography.bodyBold, color: colors.text },
-  rowSplit: { ...typography.tiny, marginTop: 2 },
+  rowHp: { ...typography.bodyBold, color: colors.text, marginTop: 4 },
+  tierChip: {
+    backgroundColor: colors.surfaceHigh,
+    borderRadius: radii.sm,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  tierChipText: { ...typography.label, color: colors.textDim, fontSize: 10 },
 
   outsideNote: { ...typography.label, color: colors.textFaint, padding: spacing.md, paddingBottom: 0 },
   chaseNote: {

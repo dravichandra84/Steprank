@@ -127,7 +127,7 @@ export function Collapsible({
 const makeStyles = (colors: Palette) =>
   StyleSheet.create({
     wrap: {
-      backgroundColor: colors.surface,
+      backgroundColor: colors.surface + (colors.isLight ? 'FF' : 'D9'),
       borderRadius: radii.lg,
       borderWidth: 1,
       borderColor: colors.border,
