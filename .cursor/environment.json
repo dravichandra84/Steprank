@@ -1,0 +1,17 @@
+{
+  "name": "StepRank",
+  "install": "npm ci",
+  "terminals": [
+    {
+      "name": "Expo Web",
+      "command": "CI=1 EXPO_NO_TELEMETRY=1 npx expo start --web --port 8081",
+      "description": "Expo dev server for the web target on port 8081."
+    }
+  ],
+  "ports": [
+    {
+      "name": "Expo Web",
+      "port": 8081
+    }
+  ]
+}
